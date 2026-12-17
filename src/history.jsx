@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, Trash2, CalendarDays, Dumbbell, Layers } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Trash2, CalendarDays, Dumbbell, Layers, CalendarPlus } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { useDialog, cx, Empty } from './ui.jsx';
 import { ChartCard } from './charts.jsx';
+import { BackfillSetup } from './backfill.jsx';
 import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit } from './lib.js';
 
 export function HistoryTab() {
@@ -12,6 +13,7 @@ export function HistoryTab() {
   const today = ymd();
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState(today);
+  const [bfOpen, setBfOpen] = useState(false);
 
   const byDate = useMemo(() => {
     const m = {};
@@ -112,6 +114,12 @@ export function HistoryTab() {
       ) : (
         <Empty icon={CalendarDays} title={sel === today ? '今天還沒訓練' : '這天沒有訓練紀錄'} text="有訓練的日期在月曆上會以綠點標示。" />
       )}
+
+      <button onClick={() => setBfOpen(true)} disabled={sel > today}
+        className="w-full h-12 mt-3 rounded-2xl border border-dashed border-line2 text-muted text-[14px] flex items-center justify-center gap-2">
+        <CalendarPlus size={18} /> 補登 {parseYmd(sel).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} 的訓練
+      </button>
+      <BackfillSetup open={bfOpen} onClose={() => setBfOpen(false)} initialDate={sel} />
 
       {logs.length > 0 && <div className="mt-6"><WeeklyTrend logs={logs} unit={unit} /></div>}
     </div>

@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play, Plus, Pencil, Trash2, ChevronUp, ChevronDown, X, Check, Timer, Clock, Flame, Zap,
-  SkipForward, MoreHorizontal, Repeat, Trophy, Square, Watch, Dumbbell, ListPlus, CalendarCheck,
+  SkipForward, MoreHorizontal, Repeat, Trophy, CalendarPlus, Square, Watch, Dumbbell, ListPlus, CalendarCheck,
 } from 'lucide-react';
 import { useStore, lastRecord, useNow } from './store.jsx';
 import { Sheet, Stepper, useDialog, cx, Empty } from './ui.jsx';
 import { ExercisePicker, CatTag } from './exercises.jsx';
+import { BackfillSetup } from './backfill.jsx';
 import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './hiit.jsx';
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
-  unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT,
+  unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
 } from './lib.js';
 
 // ---------- 建立一個進行中的訓練 ----------
@@ -43,6 +44,7 @@ export function WorkoutTab() {
   const { confirm, notify } = useDialog();
   const [edit, setEdit] = useState(null); // null | 'new' | routine
   const [menu, setMenu] = useState(null);
+  const [bfOpen, setBfOpen] = useState(false);
   const now = useNow(!!active, 1000);
   const exName = (id) => exercises.find((e) => e.id === id)?.name;
 
@@ -79,7 +81,7 @@ export function WorkoutTab() {
             <div className="font-bold text-lg truncate">{active.routineName}</div>
             {active.rest && <div className="text-[13px] font-semibold">休息中 · 剩 {fmtClock(Math.max(0, Math.ceil((active.rest.endAt - now) / 1000)))}</div>}
           </div>
-          <div className="font-display text-2xl font-bold tabular-nums">{fmtClock((now - active.startedAt) / 1000)}</div>
+          <div className="font-display text-2xl font-bold tabular-nums">{active.backfill ? '補登' : fmtClock((now - active.startedAt) / 1000)}</div>
         </button>
       )}
 
@@ -110,6 +112,9 @@ export function WorkoutTab() {
           <Repeat size={20} className="text-accent" /> HIIT 計時器
         </button>
       </div>
+      <button onClick={() => setBfOpen(true)} className="w-full h-12 mt-2 rounded-2xl text-muted text-[14px] flex items-center justify-center gap-2 active:bg-card">
+        <CalendarPlus size={18} /> 補登過去的訓練
+      </button>
 
       <div className="flex items-end justify-between mt-6 mb-2 px-1">
         <h2 className="text-[13px] font-semibold text-muted">我的課表</h2>
@@ -159,6 +164,7 @@ export function WorkoutTab() {
         </div>
       </Sheet>
       <HiitSetup open={hiitOpen} onClose={() => setHiitOpen(false)} />
+      <BackfillSetup open={bfOpen} onClose={() => setBfOpen(false)} />
       <RoutineEditor open={!!edit} initial={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />
     </div>
   );
@@ -246,7 +252,8 @@ export function ActiveWorkout() {
   const unit = active.unit;
 
   const exMap = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])), [exercises]);
-  const bestMap = useMemo(() => bestByExercise(logs), [logs]);
+  const priorLogs = useMemo(() => logs.filter((l) => l.startedAt < active.startedAt), [logs, active.startedAt]);
+  const bestMap = useMemo(() => bestByExercise(priorLogs), [priorLogs]);
   const isPR = (it, s, type) => {
     const b = bestMap[it.exerciseId];
     if (!b || !s.completed || s.isWarmup) return false;
@@ -257,9 +264,9 @@ export function ActiveWorkout() {
   };
   const prevMap = useMemo(() => {
     const m = {};
-    active.items.forEach((it) => { m[it.exerciseId] = lastRecord(logs, it.exerciseId); });
+    active.items.forEach((it) => { m[it.exerciseId] = lastRecord(priorLogs, it.exerciseId); });
     return m;
-  }, [logs, active.items]);
+  }, [priorLogs, active.items]);
 
   const update = (fn) => setActive((a) => (a ? fn(a) : a));
   const updItem = (key, fn) => update((a) => ({ ...a, items: a.items.map((it) => (it.key === key ? fn(it) : it)) }));
@@ -308,7 +315,7 @@ export function ActiveWorkout() {
       }
     }
     updSet(it.key, s.id, p);
-    startRest(it.restSeconds);
+    if (!active.backfill) startRest(it.restSeconds);
     if (settings.askRpe && !s.isWarmup && ex?.trackingType !== 'time') setRpeAsk(s.id);
   };
 
@@ -358,7 +365,7 @@ export function ActiveWorkout() {
   }, [now]); // eslint-disable-line
   const adjRest = (d) => update((a) => (a.rest ? { ...a, rest: { ...a.rest, endAt: Math.max(Date.now() + 1000, a.rest.endAt + d * 1000), total: Math.max(1, a.rest.total + d) } } : a));
 
-  const elapsed = (now - active.startedAt) / 1000;
+  const elapsed = active.backfill ? active.backfill.durationSeconds : (now - active.startedAt) / 1000;
   const doneSets = active.items.reduce((a, it) => a + it.sets.filter((s) => s.completed).length, 0);
   const totalSets = active.items.reduce((a, it) => a + it.sets.length, 0);
 
@@ -367,7 +374,7 @@ export function ActiveWorkout() {
       if (await confirm({ title: '還沒有完成任何一組', message: '要直接放棄這次訓練嗎？', danger: true, okText: '放棄訓練' })) setActive(null);
       return;
     }
-    if (!(await confirm({ title: '完成訓練？', message: `已完成 ${doneSets} / ${totalSets} 組，未勾選的組數不會儲存。`, okText: '完成並儲存' }))) return;
+    if (!(await confirm({ title: active.backfill ? '儲存補登？' : '完成訓練？', message: `已完成 ${doneSets} / ${totalSets} 組，未勾選的組數不會儲存。`, okText: '完成並儲存' }))) return;
     const records = active.items.map((it) => {
       const ex = exMap[it.exerciseId];
       const type = ex?.trackingType || 'weight_reps';
@@ -390,6 +397,7 @@ export function ActiveWorkout() {
     addLog(log);
     setActive(null);
     const prNames = active.items.filter((it) => it.sets.some((s) => isPR(it, s, exMap[it.exerciseId]?.trackingType))).map((it) => exMap[it.exerciseId]?.name).filter(Boolean);
+    if (active.backfill) { notify(`已補登 ${log.date.slice(5).replace('-', '/')} 的訓練 · ${doneSets} 組`); return; }
     notify(prNames.length ? `訓練完成！刷新 ${prNames.length} 項 PR：${[...new Set(prNames)].join('、')}` : `訓練完成！${fmtDur(log.durationSeconds)} · ${doneSets} 組`);
   };
   const discard = async () => {
@@ -404,7 +412,7 @@ export function ActiveWorkout() {
           <button className="icon-btn" onClick={() => update((a) => ({ ...a, min: true }))} aria-label="縮小，回到首頁"><ChevronDown size={26} /></button>
           <div className="flex-1 min-w-0 text-center">
             <div className="text-[13px] text-muted truncate">{active.routineName}</div>
-            <div className="font-display text-2xl font-bold tabular-nums leading-tight">{fmtClock(elapsed)}</div>
+            <div className="font-display text-2xl font-bold tabular-nums leading-tight">{active.backfill ? `補登 ${new Date(active.startedAt).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} ${hm(active.startedAt)}` : fmtClock(elapsed)}</div>
           </div>
           <button className="btn btn-primary h-11 px-4" onClick={finish}>完成</button>
         </div>
