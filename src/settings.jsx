@@ -81,20 +81,6 @@ export function SettingsTab() {
     } catch { try { location.href = url; } catch {} }
   };
   const sendToHealth = (x) => { runShortcut(health.shortcut, toPayload(x)); markHealthSent([x.id]); };
-  const BATCH = 60;
-  const unsent = bodyMetrics.filter((x) => !x.healthSentAt);
-  const bulkSend = async () => {
-    let list = unsent;
-    if (!list.length) {
-      if (!(await confirm({ title: '全部都傳過了', message: `要把全部 ${bodyMetrics.length} 筆重新傳一次嗎？健康 App 裡可能會出現重複的資料。`, okText: '全部重傳' }))) return;
-      list = bodyMetrics;
-    }
-    const batch = [...list].reverse().slice(0, BATCH); // 由舊到新
-    const more = list.length - batch.length;
-    if (!(await confirm({ title: `補傳 ${batch.length} 筆到健康？`, message: `會開啟捷徑「${health.bulkShortcut}」一次寫入 ${batch[0].date} ～ ${batch[batch.length - 1].date} 的資料。${more ? `還剩 ${more} 筆，傳完回來再按一次。` : ''}`, okText: '開始補傳' }))) return;
-    runShortcut(health.bulkShortcut, { items: batch.map(toPayload) });
-    markHealthSent(batch.map((x) => x.id));
-  };
   const saveMetric = () => {
     const w = num(m.weight), bf = num(m.bodyFat), ws = num(m.waist);
     if (w == null && bf == null && ws == null) return notify('至少填寫一項數據', 'err');
@@ -209,14 +195,7 @@ export function SettingsTab() {
                 <span className="block text-[13px] text-muted mb-1">捷徑名稱（要和捷徑 App 裡的名稱一模一樣）</span>
                 <input id="health-shortcut" className="inp text-left" value={health.shortcut} onChange={(e) => setSettings({ health: { ...health, shortcut: e.target.value } })} />
               </label>
-              <button className="btn btn-ghost w-full" disabled={!bodyMetrics.length} onClick={() => sendToHealth(bodyMetrics[0])}><HeartPulse size={18} className="text-pink-400" /> 傳送最新一筆測試</button>
-              <label className="block py-3 mt-3 border-t border-line">
-                <span className="block text-[13px] text-muted mb-1">補傳用的捷徑名稱</span>
-                <input id="health-bulk-shortcut" className="inp text-left" value={health.bulkShortcut} onChange={(e) => setSettings({ health: { ...health, bulkShortcut: e.target.value } })} />
-              </label>
-              <button className="btn btn-primary w-full mb-3" disabled={!bodyMetrics.length} onClick={bulkSend}>
-                <HeartPulse size={18} /> {unsent.length ? `補傳尚未傳送的 ${unsent.length} 筆` : '全部重新補傳'}
-              </button>
+              <button className="btn btn-ghost w-full mb-3" disabled={!bodyMetrics.length} onClick={() => sendToHealth(bodyMetrics[0])}><HeartPulse size={18} className="text-pink-400" /> 傳送最新一筆測試</button>
             </>
           )}
         </div>
@@ -226,28 +205,15 @@ export function SettingsTab() {
           </summary>
           <ol className="px-4 pb-4 pl-9 list-decimal space-y-2 text-[14px] text-neutral-300 leading-relaxed">
             <li>打開 iPhone「捷徑」App → 右上角 <b className="text-white">＋</b> 新增捷徑，名稱取為 <b className="text-white">{health.shortcut || 'FitLog 身體數據'}</b>。</li>
-            <li>加入動作「<b className="text-white">取得字典</b>」（Get Dictionary from Input），輸入選「<b className="text-white">捷徑輸入</b>」。</li>
-            <li>加入「<b className="text-white">取得字典值</b>」，鍵輸入 <code className="text-accent">date</code>，再加入「<b className="text-white">從輸入取得日期</b>」（輸入選這個字典值）。這是紀錄的日期。</li>
-            <li>加入「<b className="text-white">取得字典值</b>」，鍵輸入 <code className="text-accent">weight</code>。</li>
-            <li>加入「<b className="text-white">如果</b>」→ 條件選「<b className="text-white">有任何值</b>」；在裡面加入「<b className="text-white">記錄健康樣本</b>」，類型選「體重」，數值選上一步的字典值，單位選 <b className="text-white">kg</b>（App 一律以 kg 傳送）；點開「日期」欄，改成第 3 步取得的日期。</li>
-            <li>重複第 4～5 步：鍵 <code className="text-accent">bodyFat</code> → 類型「體脂肪率」（單位 %）；鍵 <code className="text-accent">waist</code> → 類型「腰圍」（單位 cm）。</li>
+            <li>加入動作「<b className="text-white">從輸入取得辭典</b>」，輸入選「<b className="text-white">捷徑輸入</b>」。</li>
+            <li>加入「<b className="text-white">取得辭典值</b>」，鍵輸入 <code className="text-accent">date</code>（辭典選第 2 步的「辭典」）；再加入「<b className="text-white">從輸入取得日期</b>」，輸入選這個辭典值。這是紀錄的日期。</li>
+            <li>加入「<b className="text-white">取得辭典值</b>」，鍵輸入 <code className="text-accent">weight</code>，辭典一樣選第 2 步的「辭典」。</li>
+            <li>加入「<b className="text-white">如果</b>」→ 條件選「<b className="text-white">有任何值</b>」；在裡面加入「<b className="text-white">記錄健康樣本</b>」，類型選「體重」，單位選 <b className="text-white">kg</b>（App 一律以 kg 傳送）。數值欄長按 →「<b className="text-white">選取變數</b>」，點第 4 步那張卡片；「日期」欄同樣用選取變數點第 3 步的日期。</li>
+            <li>重複第 4～5 步：鍵 <code className="text-accent">bodyFat</code> → 類型「體脂肪率」（單位 %）；鍵 <code className="text-accent">waist</code> → 類型「腰圍」（單位 cm）。不需要的可以省略。</li>
             <li>第一次執行時，iPhone 會問是否允許捷徑寫入健康資料，選「允許」。</li>
             <li>回到 FitLog 記錄一筆，按愛心或開啟自動傳送。捷徑跑完後，點左上角的「◀ 返回」回到 FitLog。</li>
           </ol>
           <p className="px-4 pb-4 text-[12px] text-muted">這個功能要從自己的網址（例如 GitHub Pages）開啟才可靠，在 claude.ai 預覽中點了可能沒反應。</p>
-        </details>
-        <details className="card mt-2 group">
-          <summary className="list-none cursor-pointer px-4 h-14 flex items-center justify-between text-[15px] font-medium">
-            如何建立「補傳」捷徑（一次傳很多筆）<ChevronDown size={18} className="text-muted transition group-open:rotate-180" />
-          </summary>
-          <ol className="px-4 pb-4 pl-9 list-decimal space-y-2 text-[14px] text-neutral-300 leading-relaxed">
-            <li>最快的做法：在捷徑 App 長按「{health.shortcut || 'FitLog 身體數據'}」→ <b className="text-white">複製</b>，把複本改名為 <b className="text-white">{health.bulkShortcut || 'FitLog 補傳'}</b>。</li>
-            <li>在複本最上面「取得字典」的下面，加入「<b className="text-white">取得字典值</b>」，鍵輸入 <code className="text-accent">items</code>。</li>
-            <li>加入「<b className="text-white">重複執行每個項目</b>」，項目選上一步的字典值。</li>
-            <li>把原本後面所有動作（取得 <code>date</code>／<code>weight</code>／<code>bodyFat</code>／<code>waist</code> 和各個「如果」）拖進「重複執行」裡面，並把每個「取得字典值」的字典改成「<b className="text-white">重複項目</b>」。</li>
-            <li>回到 FitLog 按「補傳尚未傳送的 N 筆」。每次最多 {BATCH} 筆，捷徑跑完點左上角「◀ 返回」，還有剩就再按一次。</li>
-          </ol>
-          <p className="px-4 pb-4 text-[12px] text-muted">App 會記住哪些已傳過（列表上的愛心會變實心），避免重複寫入。</p>
         </details>
       </Section>
 

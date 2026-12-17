@@ -110,7 +110,7 @@ const RENAMED_IN_V3 = ['bulgarian_split_squat', 'single_arm_db_bench'];
 const OLD_SEED_EX = /^ex_(bb_squat|bss|rdl|hip_thrust|bench|sa_db_press|db_ohp|db_row|lat_pd|db_curl|goblet|pushup|pullup|bw_squat|lunge|glute_bridge|plank|side_plank|deadbug|crunch|catcow|pigeon|hipflexor|child|jj|climber|rope)$/;
 const OLD_SEED_RT = ['rt_legs', 'rt_home_db', 'rt_night'];
 
-export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據', bulkShortcut: 'FitLog 補傳' };
+export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據' };
 export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [] };
 export const DEFAULT_SETTINGS = { unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH };
 
