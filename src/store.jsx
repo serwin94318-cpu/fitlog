@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { uid, parseRepRange } from './lib.js';
+import { runICloudBackup } from './backup.js';
 
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
@@ -116,10 +117,11 @@ const OLD_SEED_RT = ['rt_legs', 'rt_home_db', 'rt_night'];
 
 export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據' };
 export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [] };
+export const DEFAULT_ICLOUD = { enabled: false, shortcut: 'FitLog 備份' };
 export const DEFAULT_AI = { weeks: 8, topics: ['review', 'stall', 'balance'], note: '' };
 export const DEFAULT_SETTINGS = {
   unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, barWeight: 20,
-  lastBackupAt: null, backupSnoozeUntil: null, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH, ai: DEFAULT_AI,
+  lastBackupAt: null, backupSnoozeUntil: null, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH, icloud: DEFAULT_ICLOUD, ai: DEFAULT_AI,
 };
 
 const KEY = 'fitlog.data.v1';
@@ -169,7 +171,7 @@ export const normalize = (d) => ({
   routines: Array.isArray(d.routines) ? d.routines : [],
   logs: Array.isArray(d.logs) ? d.logs : [],
   bodyMetrics: Array.isArray(d.bodyMetrics) ? d.bodyMetrics : [],
-  settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), hiit: { ...DEFAULT_HIIT, ...(d.settings?.hiit || {}) }, health: { ...DEFAULT_HEALTH, ...(d.settings?.health || {}) }, ai: { ...DEFAULT_AI, ...(d.settings?.ai || {}) } },
+  settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), hiit: { ...DEFAULT_HIIT, ...(d.settings?.hiit || {}) }, health: { ...DEFAULT_HEALTH, ...(d.settings?.health || {}) }, icloud: { ...DEFAULT_ICLOUD, ...(d.settings?.icloud || {}) }, ai: { ...DEFAULT_AI, ...(d.settings?.ai || {}) } },
 });
 
 // 舊資料升級：換成新版預設動作/課表，但保留使用者自訂的與用過的
@@ -261,6 +263,14 @@ export function StoreProvider({ children }) {
     }),
     deleteRoutine: (id) => patch((d) => ({ routines: d.routines.filter((r) => r.id !== id) })),
 
+    // 存完訓練後自動備份到 iCloud（透過捷徑）；nextLogs 是存檔後的全部紀錄
+    autoBackup: (nextLogs) => {
+      const b = data.settings.icloud;
+      if (!b?.enabled) return;
+      runICloudBackup({ ...data, logs: nextLogs }, b.shortcut).then((ok) => {
+        if (ok) patch((d) => ({ settings: { ...d.settings, lastBackupAt: Date.now(), backupSnoozeUntil: null } }));
+      });
+    },
     addLog: (log) => patch((d) => ({ logs: [log, ...d.logs].sort((a, b) => b.startedAt - a.startedAt) })),
     updateLog: (log) => patch((d) => ({ logs: d.logs.map((l) => (l.id === log.id ? log : l)).sort((a, b) => b.startedAt - a.startedAt) })),
     deleteLog: (id) => patch((d) => ({ logs: d.logs.filter((l) => l.id !== id) })),

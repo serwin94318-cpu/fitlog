@@ -48,3 +48,25 @@ export async function requestPersist() {
     return await navigator.storage.persist();
   } catch { return null; }
 }
+
+// ---------- iCloud 備份：把整份資料放到剪貼簿，再打開 iPhone 捷徑存成 iCloud Drive 裡的檔案 ----------
+const openUrl = (url) => {
+  try {
+    const a = document.createElement('a'); a.href = url; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch { try { location.href = url; } catch {} }
+};
+const TEXT_LIMIT = 60000; // 剪貼簿不能用時，改用網址傳送的上限
+
+// 回傳 true 代表已把資料交給捷徑
+export async function runICloudBackup(d, shortcut) {
+  const json = JSON.stringify(JSON.parse(backupJson(d)));
+  const name = encodeURIComponent(shortcut || 'FitLog 備份');
+  try {
+    await navigator.clipboard.writeText(json);
+    openUrl(`shortcuts://run-shortcut?name=${name}&input=clipboard`);
+    return true;
+  } catch {}
+  if (json.length <= TEXT_LIMIT) { openUrl(`shortcuts://run-shortcut?name=${name}&input=text&text=${encodeURIComponent(json)}`); return true; }
+  return false;
+}

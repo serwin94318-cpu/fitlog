@@ -329,7 +329,7 @@ function RoutineEditor({ open, initial, onClose }) {
 // ================= 訓練執行模式 =================
 export function ActiveWorkout() {
   const store = useStore();
-  const { active, setActive, exercises, logs, settings, addLog, updateLog } = store;
+  const { active, setActive, exercises, logs, settings, addLog, updateLog, autoBackup } = store;
   const editing = active.edit ? logs.find((l) => l.id === active.edit.logId) : null;
   const [timeOpen, setTimeOpen] = useState(false);
   const { confirm, notify } = useDialog();
@@ -555,13 +555,16 @@ export function ActiveWorkout() {
       routineName: active.routineName, durationSeconds: Math.round(elapsed), records,
     };
     if (active.edit) {
-      updateLog({ ...editing, ...log, id: editing.id });
+      const upd = { ...editing, ...log, id: editing.id };
+      updateLog(upd);
       setActive(null);
+      autoBackup(logs.map((l) => (l.id === upd.id ? upd : l)));
       notify('已更新紀錄');
       return;
     }
     addLog(log);
     setActive(null);
+    autoBackup([log, ...logs]);
     const prNames = active.items.filter((it) => it.sets.some((s) => isPR(it, s, exMap[it.exerciseId]?.trackingType))).map((it) => exMap[it.exerciseId]?.name).filter(Boolean);
     if (active.backfill) { notify(`已補登 ${log.date.slice(5).replace('-', '/')} 的訓練 · ${doneSets} 組`); return; }
     notify(prNames.length ? `訓練完成！刷新 ${prNames.length} 項 PR：${[...new Set(prNames)].join('、')}` : `訓練完成！${fmtDur(log.durationSeconds)} · ${doneSets} 組`);

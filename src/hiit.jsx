@@ -146,7 +146,7 @@ const PHASE = {
 };
 
 export function HiitPlayer() {
-  const { hiit: p, setHiit, exercises, settings, addLog } = useStore();
+  const { hiit: p, setHiit, exercises, settings, addLog, logs, autoBackup } = useStore();
   const { confirm, notify } = useDialog();
   const now = useNow(p.running && !p.finished, 200);
   const tickRef = useRef('');
@@ -249,8 +249,10 @@ export function HiitPlayer() {
       r.sets.push({ setNumber: r.sets.length + 1, weight: null, reps: null, duration: Math.round(p.done[i]), isWarmup: false, completed: true });
     });
     if (!recs.length) { notify('還沒有完成任何動作區段', 'err'); return; }
-    addLog({ id: uid('log'), date: ymd(new Date(p.startedAt)), startedAt: p.startedAt, routineName: p.title, durationSeconds: Math.round(doneSecs), records: recs, mode: 'hiit' });
+    const log = { id: uid('log'), date: ymd(new Date(p.startedAt)), startedAt: p.startedAt, routineName: p.title, durationSeconds: Math.round(doneSecs), records: recs, mode: 'hiit' };
+    addLog(log);
     setHiit(null);
+    autoBackup([log, ...logs]);
     notify(`已儲存：${fmtDur(doneSecs)} · ${workDone} 個動作區段`);
   };
   const discard = async () => {
