@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { uid } from './lib.js';
+import { uid, parseRepRange } from './lib.js';
 
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
@@ -66,19 +66,19 @@ export const SEED_ROUTINES = [
   R('rt_gym_day_a', '週一｜健身房 Day A', [
     ['barbell_curl', 3, 60],
     ['barbell_squat', 4, 90, { target: '6~8 下' }],
-    ['bulgarian_split_squat', 3, 60, { target: '每邊' }],
+    ['bulgarian_split_squat', 3, 60, { target: '每邊 8~12 下' }],
     ['seated_cable_row', 3, 90, { target: '10~12 下' }],
-    ['single_arm_db_bench', 3, 60, { target: '每邊' }],
+    ['single_arm_db_bench', 3, 60, { target: '每邊 8~12 下' }],
     ['standing_calf_raise', 3, 60, { target: '15 下 · 可改徒手/啞鈴' }],
   ]),
   R('rt_gym_day_b', '週四｜健身房 Day B', [
     ['barbell_curl', 3, 60],
-    ['barbell_lunge', 3, 60, { target: '每邊 · 可改啞鈴版' }],
+    ['barbell_lunge', 3, 60, { target: '每邊 8~12 下 · 可改啞鈴版' }],
     ['lat_pulldown', 4, 90, { target: '8~12 下 · 可改引體向上' }],
-    ['seated_sa_db_ohp', 3, 60, { target: '每邊' }],
+    ['seated_sa_db_ohp', 3, 60, { target: '每邊 8~12 下' }],
     ['db_romanian_deadlift', 3, 90, { target: '10 下' }],
     ['cable_face_pull', 3, 60, { target: '15 下' }],
-    ['cable_woodchop', 3, 45, { target: '每邊' }],
+    ['cable_woodchop', 3, 45, { target: '每邊 8~12 下' }],
   ]),
   R('rt_home_db_circuit', '居家啞鈴循環', [
     ['db_goblet_squat', 3, 45], ['db_bent_over_row', 3, 45], ['db_floor_press', 3, 45],
@@ -132,7 +132,13 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 6;
+const DATA_VERSION = 7;
+
+// v7（使用者要求）：課表裡只寫「每邊」、沒有次數範圍的，改成「每邊 8~12 下」，加重建議才有依據
+const fillPerSide = (t) => (t && t.includes('每邊') && !parseRepRange(t) ? t.replace('每邊', '每邊 8~12 下') : t);
+function upgradeV7(n) {
+  return { ...n, routines: n.routines.map((r) => ({ ...r, exercises: r.exercises.map((x) => (x.targetReps ? { ...x, targetReps: fillPerSide(x.targetReps) } : x)) })) };
+}
 
 // v6：預設的單側動作標上 unilateral，舊紀錄也跟著標，讓訓練量 ×2（使用者自己改過的不動）
 function upgradeV6(n) {
@@ -198,7 +204,10 @@ export function migrate(d) {
     exercises: [...SEED_EXERCISES.filter((e) => addEx.includes(e.id) && !has.has(e.id)), ...n.exercises],
     routines: [...n.routines, ...SEED_ROUTINES.filter((r) => addRt.includes(r.id) && !hasRt.has(r.id))],
   };
-  return v < 6 ? upgradeV6(out) : out;
+  let res = out;
+  if (v < 6) res = upgradeV6(res);
+  if (v < 7) res = upgradeV7(res);
+  return res;
 }
 
 export const validateBackup = (d) =>
