@@ -112,6 +112,13 @@ export function suggestNext(record, targetText, step) {
   if (kind === 'up' && !(W > 0 && step > 0)) kind = 'reps'; // 徒手動作改成加次數
   return { kind, reason, W, newW: kind === 'up' ? roundTo(W + step, 0) : W, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
 }
+// 建議的簡短說明（不含「建議」兩字與理由）
+export const sugLabel = (sug, unit) => {
+  const w = `${fmtW(sug.W, unit)} ${unit}`;
+  if (sug.kind === 'up') return `加重到 ${fmtW(sug.newW, unit)} ${unit}`;
+  if (sug.kind === 'reps') return sug.W > 0 ? `維持 ${w}，${sug.hi ? `次數往 ${sug.hi} 下推` : '每組多做 1 下'}` : '每組多做 1 下';
+  return sug.W > 0 ? `維持 ${w}` : '維持上次的次數';
+};
 // 依建議算出某一組要填的重量與次數（p 是上次對應的那一組）；比較輕的下降組維持上次
 export function suggestSet(sug, p) {
   if (!sug || !p || p.isWarmup || (p.weight || 0) !== sug.W) return null;

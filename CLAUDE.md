@@ -11,6 +11,7 @@
 - `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 6 版）、所有存取資料的 action
 - `lib.js`：工具函式，包含加重建議 suggestNext、自動熱身 warmupSets、單側訓練量 setVolume
 - `backup.js`：備份匯出、備份提醒、持久保存
+- `ai.jsx`：把紀錄整理成給 AI 分析的文字（buildAiPrompt）與「請 AI 分析」畫面
 - `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
 - `history.jsx`、`exercises.jsx`、`settings.jsx`、`hiit.jsx`、`charts.jsx`、`backfill.jsx`、`ui.jsx`
 

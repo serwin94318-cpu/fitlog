@@ -116,9 +116,10 @@ const OLD_SEED_RT = ['rt_legs', 'rt_home_db', 'rt_night'];
 
 export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據' };
 export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [] };
+export const DEFAULT_AI = { weeks: 8, topics: ['review', 'stall', 'balance'], note: '' };
 export const DEFAULT_SETTINGS = {
   unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, barWeight: 20,
-  lastBackupAt: null, backupSnoozeUntil: null, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH,
+  lastBackupAt: null, backupSnoozeUntil: null, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH, ai: DEFAULT_AI,
 };
 
 const KEY = 'fitlog.data.v1';
@@ -157,7 +158,7 @@ export const normalize = (d) => ({
   routines: Array.isArray(d.routines) ? d.routines : [],
   logs: Array.isArray(d.logs) ? d.logs : [],
   bodyMetrics: Array.isArray(d.bodyMetrics) ? d.bodyMetrics : [],
-  settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), hiit: { ...DEFAULT_HIIT, ...(d.settings?.hiit || {}) }, health: { ...DEFAULT_HEALTH, ...(d.settings?.health || {}) } },
+  settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), hiit: { ...DEFAULT_HIIT, ...(d.settings?.hiit || {}) }, health: { ...DEFAULT_HEALTH, ...(d.settings?.health || {}) }, ai: { ...DEFAULT_AI, ...(d.settings?.ai || {}) } },
 });
 
 // 舊資料升級：換成新版預設動作/課表，但保留使用者自訂的與用過的
@@ -225,7 +226,8 @@ export function StoreProvider({ children }) {
     setHiit,
     replaceAll: (d) => setData(migrate(d)),
     resetAll: () => { setData(freshData()); setActive(null); setHiit(null); },
-    setSettings: (s) => patch((d) => ({ settings: { ...d.settings, ...s } })),
+    // 可傳物件，或傳 (目前設定) => 要改的欄位（連續快速修改時不會互相蓋掉）
+    setSettings: (s) => patch((d) => ({ settings: { ...d.settings, ...(typeof s === 'function' ? s(d.settings) : s) } })),
 
     saveExercise: (ex) => patch((d) => {
       const old = d.exercises.find((e) => e.id === ex.id);

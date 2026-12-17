@@ -5,6 +5,7 @@ import {
   TrendingUp, Link2, Download, Wand2,
 } from 'lucide-react';
 import { backupJson, downloadBackup, backupAge, needsBackupReminder, snoozeUntil } from './backup.js';
+import { AiSheet, AiButton } from './ai.jsx';
 import { useStore, lastRecord, useNow } from './store.jsx';
 import { Sheet, Stepper, Toggle, Segmented, useDialog, cx, Empty } from './ui.jsx';
 import { ExercisePicker, CatTag } from './exercises.jsx';
@@ -13,7 +14,7 @@ import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
-  suggestNext, suggestSet, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL,
+  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL,
 } from './lib.js';
 
 // ---------- 建立一個進行中的訓練 ----------
@@ -87,6 +88,7 @@ export function WorkoutTab() {
   const [edit, setEdit] = useState(null); // null | 'new' | routine
   const [menu, setMenu] = useState(null);
   const [bfOpen, setBfOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const now = useNow(!!active, 1000);
   const exName = (id) => exercises.find((e) => e.id === id)?.name;
 
@@ -183,6 +185,8 @@ export function WorkoutTab() {
       <button onClick={() => setBfOpen(true)} className="w-full h-12 mt-2 rounded-2xl text-muted text-[14px] flex items-center justify-center gap-2 active:bg-card">
         <CalendarPlus size={18} /> 補登過去的訓練
       </button>
+      {logs.length > 0 && <AiButton onClick={() => setAiOpen(true)} />}
+      <AiSheet open={aiOpen} onClose={() => setAiOpen(false)} />
 
       <div className="flex items-end justify-between mt-6 mb-2 px-1">
         <h2 className="text-[13px] font-semibold text-muted">我的課表</h2>
@@ -616,9 +620,7 @@ export function ActiveWorkout() {
                     <div className="sug-line text-[13px] mt-1 flex items-start gap-1 text-accent leading-snug">
                       <TrendingUp size={14} className="shrink-0 mt-0.5" />
                       <span>
-                        {sug.kind === 'up' ? `建議加重到 ${fmtW(sug.newW, unit)} ${unit}`
-                          : sug.kind === 'reps' ? (sug.W > 0 ? `建議維持 ${fmtW(sug.W, unit)} ${unit}，${sug.hi ? `次數往 ${sug.hi} 下推` : '每組多做 1 下'}` : '建議每組多做 1 下')
-                          : sug.W > 0 ? `建議維持 ${fmtW(sug.W, unit)} ${unit}` : '建議維持上次的次數'}
+                        建議{sugLabel(sug, unit)}
                         <span className="text-muted">（{sug.reason}）</span>
                       </span>
                     </div>
