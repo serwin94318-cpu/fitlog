@@ -28,6 +28,29 @@ export const buildWorkout = (routine, settings) => ({
   items: routine ? routine.exercises.map((x) => makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || '')) : [],
 });
 
+// 把一筆已存的紀錄轉回訓練畫面可編輯的狀態（所有組都是已完成）
+export const logToWorkout = (log, settings) => {
+  const unit = settings.unit;
+  const str = (v) => (v == null ? '' : String(v));
+  return {
+    id: uid('w'),
+    routineId: log.routineId || null,
+    routineName: log.routineName,
+    startedAt: log.startedAt,
+    unit,
+    rest: null,
+    backfill: { durationSeconds: log.durationSeconds || 0 },
+    edit: { logId: log.id },
+    items: log.records.map((r) => ({
+      key: uid('it'), exerciseId: r.exerciseId, restSeconds: settings.defaultRest, defaultDuration: r.sets.find((x) => x.duration)?.duration || null, targetReps: '',
+      sets: r.sets.map((x) => ({
+        id: uid('s'), completed: true, isWarmup: !!x.isWarmup, rpe: str(x.rpe),
+        weight: x.weight == null ? '' : String(round1(toUnit(x.weight, unit))), reps: str(x.reps), duration: str(x.duration),
+      })),
+    })),
+  };
+};
+
 // ================= 首頁 / 課表 =================
 export function WorkoutTab() {
   const store = useStore();
@@ -242,7 +265,9 @@ function RoutineEditor({ open, initial, onClose }) {
 // ================= 訓練執行模式 =================
 export function ActiveWorkout() {
   const store = useStore();
-  const { active, setActive, exercises, logs, settings, addLog } = store;
+  const { active, setActive, exercises, logs, settings, addLog, updateLog } = store;
+  const editing = active.edit ? logs.find((l) => l.id === active.edit.logId) : null;
+  const [timeOpen, setTimeOpen] = useState(false);
   const { confirm, notify } = useDialog();
   const [timer, setTimer] = useState(null); // {key,setId,mode:'down'|'up',startAt,target}
   const [picking, setPicking] = useState(false);
@@ -252,7 +277,7 @@ export function ActiveWorkout() {
   const unit = active.unit;
 
   const exMap = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])), [exercises]);
-  const priorLogs = useMemo(() => logs.filter((l) => l.startedAt < active.startedAt), [logs, active.startedAt]);
+  const priorLogs = useMemo(() => logs.filter((l) => l.startedAt < active.startedAt && l.id !== active.edit?.logId), [logs, active.startedAt, active.edit]);
   const bestMap = useMemo(() => bestByExercise(priorLogs), [priorLogs]);
   const isPR = (it, s, type) => {
     const b = bestMap[it.exerciseId];
@@ -371,10 +396,15 @@ export function ActiveWorkout() {
 
   const finish = async () => {
     if (!doneSets) {
+      if (active.edit) {
+        if (await confirm({ title: '沒有勾選任何一組', message: '要放棄修改、保留原本的紀錄嗎？（想刪掉整筆紀錄，請到歷史頁按垃圾桶）', okText: '放棄修改' })) setActive(null);
+        return;
+      }
       if (await confirm({ title: '還沒有完成任何一組', message: '要直接放棄這次訓練嗎？', danger: true, okText: '放棄訓練' })) setActive(null);
       return;
     }
-    if (!(await confirm({ title: active.backfill ? '儲存補登？' : '完成訓練？', message: `已完成 ${doneSets} / ${totalSets} 組，未勾選的組數不會儲存。`, okText: '完成並儲存' }))) return;
+    if (active.edit && !editing) { notify('找不到原本的紀錄，可能已被刪除', 'err'); setActive(null); return; }
+    if (!(await confirm({ title: active.edit ? '儲存修改？' : active.backfill ? '儲存補登？' : '完成訓練？', message: `已完成 ${doneSets} / ${totalSets} 組，未勾選的組數不會儲存。`, okText: '完成並儲存' }))) return;
     const records = active.items.map((it) => {
       const ex = exMap[it.exerciseId];
       const type = ex?.trackingType || 'weight_reps';
@@ -394,6 +424,12 @@ export function ActiveWorkout() {
       id: uid('log'), date: ymd(new Date(active.startedAt)), startedAt: active.startedAt,
       routineName: active.routineName, durationSeconds: Math.round(elapsed), records,
     };
+    if (active.edit) {
+      updateLog({ ...editing, ...log, id: editing.id });
+      setActive(null);
+      notify('已更新紀錄');
+      return;
+    }
     addLog(log);
     setActive(null);
     const prNames = active.items.filter((it) => it.sets.some((s) => isPR(it, s, exMap[it.exerciseId]?.trackingType))).map((it) => exMap[it.exerciseId]?.name).filter(Boolean);
@@ -401,6 +437,7 @@ export function ActiveWorkout() {
     notify(prNames.length ? `訓練完成！刷新 ${prNames.length} 項 PR：${[...new Set(prNames)].join('、')}` : `訓練完成！${fmtDur(log.durationSeconds)} · ${doneSets} 組`);
   };
   const discard = async () => {
+    if (active.edit) { if (await confirm({ title: '放棄修改？', message: '紀錄會維持原本的樣子。', okText: '放棄修改' })) setActive(null); return; }
     if (await confirm({ title: '放棄這次訓練？', message: '目前的紀錄將不會儲存。', danger: true, okText: '放棄' })) setActive(null);
   };
 
@@ -412,7 +449,11 @@ export function ActiveWorkout() {
           <button className="icon-btn" onClick={() => update((a) => ({ ...a, min: true }))} aria-label="縮小，回到首頁"><ChevronDown size={26} /></button>
           <div className="flex-1 min-w-0 text-center">
             <div className="text-[13px] text-muted truncate">{active.routineName}</div>
-            <div className="font-display text-2xl font-bold tabular-nums leading-tight">{active.backfill ? `補登 ${new Date(active.startedAt).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} ${hm(active.startedAt)}` : fmtClock(elapsed)}</div>
+            {active.backfill ? (
+              <button id="wk-time" className="font-display text-2xl font-bold tabular-nums leading-tight inline-flex items-center gap-1.5 active:opacity-60" onClick={() => setTimeOpen(true)} aria-label="修改日期、時間與時長">
+                {active.edit ? '編輯' : '補登'} {new Date(active.startedAt).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} {hm(active.startedAt)}<Pencil size={15} className="text-muted" />
+              </button>
+            ) : <div className="font-display text-2xl font-bold tabular-nums leading-tight">{fmtClock(elapsed)}</div>}
           </div>
           <button className="btn btn-primary h-11 px-4" onClick={finish}>完成</button>
         </div>
@@ -477,13 +518,13 @@ export function ActiveWorkout() {
                         : <span className="text-[13px] text-muted truncate tabular-nums">{p ? setText(p, ex.trackingType, unit, { rpe: false }) : s.isWarmup ? '熱身' : '—'}</span>}
                       {isTime ? (
                         <input className="inp inp-set" inputMode="numeric" placeholder={String(p?.duration || it.defaultDuration || 30)} value={s.duration}
-                          disabled={s.completed} onChange={(e) => updSet(it.key, s.id, { duration: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組秒數`} />
+                          disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { duration: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組秒數`} />
                       ) : (
                         <>
                           <input className="inp inp-set" inputMode="decimal" placeholder={p?.weight ? fmtW(p.weight, unit) : '0'} value={s.weight}
-                            disabled={s.completed} onChange={(e) => updSet(it.key, s.id, { weight: e.target.value.replace(/[^\d.,]/g, '') })} aria-label={`第${idx + 1}組重量`} />
+                            disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { weight: e.target.value.replace(/[^\d.,]/g, '') })} aria-label={`第${idx + 1}組重量`} />
                           <input className="inp inp-set" inputMode="numeric" placeholder={p?.reps ? String(p.reps) : '次'} value={s.reps}
-                            disabled={s.completed} onChange={(e) => updSet(it.key, s.id, { reps: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組次數`} />
+                            disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { reps: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組次數`} />
                         </>
                       )}
                       {isTime && (
@@ -536,8 +577,8 @@ export function ActiveWorkout() {
 
         {!active.items.length && <Empty icon={Dumbbell} title="這是空白訓練" text="加入動作開始記錄吧。" />}
         <button className="btn btn-ghost w-full h-14 mt-1 text-accent" onClick={() => setPicking(true)}><Plus size={20} /> 加入動作</button>
-        <button className="btn btn-primary w-full h-14 mt-3 text-[17px]" onClick={finish}><CalendarCheck size={20} /> 完成訓練</button>
-        <button className="btn w-full h-12 mt-3 text-red-400" onClick={discard}><X size={18} /> 放棄這次訓練</button>
+        <button className="btn btn-primary w-full h-14 mt-3 text-[17px]" onClick={finish}><CalendarCheck size={20} /> {active.edit ? '儲存修改' : '完成訓練'}</button>
+        <button className="btn w-full h-12 mt-3 text-red-400" onClick={discard}><X size={18} /> {active.edit ? '放棄修改' : '放棄這次訓練'}</button>
       </div>
 
       {/* 組間休息浮動條 */}
@@ -561,6 +602,8 @@ export function ActiveWorkout() {
           </div>
         </div>
       )}
+
+      {timeOpen && <TimeSheet active={active} onClose={() => setTimeOpen(false)} onSave={(startedAt, durationSeconds) => update((a) => ({ ...a, startedAt, backfill: { ...a.backfill, durationSeconds } }))} />}
 
       <ExercisePicker open={picking} onClose={() => setPicking(false)}
         onPick={(ids) => update((a) => ({ ...a, items: [...a.items, ...ids.map((id) => makeItem(id, 3, settings.defaultRest))] }))} />
@@ -612,5 +655,42 @@ export function ActiveWorkout() {
         </div>
       </Sheet>
     </div>
+  );
+}
+
+// 補登 / 編輯：修改日期、開始時間與總時長
+function TimeSheet({ active, onClose, onSave }) {
+  const { notify } = useDialog();
+  const d0 = new Date(active.startedAt);
+  const pad = (n) => String(n).padStart(2, '0');
+  const today = ymd();
+  const [date, setDate] = useState(ymd(d0));
+  const [time, setTime] = useState(`${pad(d0.getHours())}:${pad(d0.getMinutes())}`);
+  const [minutes, setMinutes] = useState(Math.max(1, Math.round((active.backfill?.durationSeconds || 0) / 60)));
+  const save = () => {
+    const [y, m, dd] = date.split('-').map(Number);
+    const [h, mi] = (time || '00:00').split(':').map(Number);
+    const t = new Date(y, m - 1, dd, h || 0, mi || 0).getTime();
+    if (!(t > 0)) return notify('日期格式不正確', 'err');
+    if (t > Date.now()) return notify('時間不能在未來', 'err');
+    onSave(t, minutes * 60);
+    onClose();
+  };
+  return (
+    <Sheet open onClose={onClose} title="日期與時間" full={false} action={<button className="btn btn-primary h-10 px-5" onClick={save}>確定</button>}>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block"><span className="lbl">日期</span>
+          <input id="wk-date" type="date" className="inp" value={date} max={today} onChange={(e) => setDate(e.target.value || date)} />
+        </label>
+        <label className="block"><span className="lbl">開始時間</span>
+          <input id="wk-start" type="time" className="inp" value={time} onChange={(e) => setTime(e.target.value)} />
+        </label>
+      </div>
+      <div className="card mt-3 px-4 py-3 flex items-center justify-between">
+        <div className="text-[16px]">訓練總時間</div>
+        <Stepper value={minutes} min={1} max={300} step={5} fmt={(v) => `${v} 分`} onChange={setMinutes} label="訓練分鐘" />
+      </div>
+      <div className="h-4" />
+    </Sheet>
   );
 }

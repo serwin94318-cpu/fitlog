@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, Trash2, CalendarDays, Dumbbell, Layers, CalendarPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Trash2, Pencil, CalendarDays, Dumbbell, Layers, CalendarPlus } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { useDialog, cx, Empty } from './ui.jsx';
 import { ChartCard } from './charts.jsx';
 import { BackfillSetup } from './backfill.jsx';
+import { logToWorkout } from './workout.jsx';
 import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit } from './lib.js';
 
 export function HistoryTab() {
-  const { logs, settings, deleteLog } = useStore();
+  const { logs, settings, deleteLog, active, setActive } = useStore();
   const { confirm, notify } = useDialog();
   const unit = settings.unit;
   const today = ymd();
@@ -84,6 +85,10 @@ export function HistoryTab() {
                     <h3 className="text-lg font-semibold truncate">{l.routineName}</h3>
                     <div className="text-[13px] text-muted mt-0.5">{hm(l.startedAt)} 開始</div>
                   </div>
+                  <button className="icon-btn text-muted" aria-label="編輯紀錄" onClick={async () => {
+                    if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並編輯這筆紀錄嗎？`, danger: true, okText: '放棄並編輯' }))) return;
+                    setActive(logToWorkout(l, settings));
+                  }}><Pencil size={19} /></button>
                   <button className="icon-btn text-muted -mr-2" aria-label="刪除紀錄" onClick={async () => {
                     if (await confirm({ title: '刪除這筆訓練紀錄？', message: '刪除後無法復原。', danger: true, okText: '刪除' })) { deleteLog(l.id); notify('已刪除紀錄'); }
                   }}><Trash2 size={19} /></button>

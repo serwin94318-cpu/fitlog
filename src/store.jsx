@@ -225,6 +225,7 @@ export function StoreProvider({ children }) {
     deleteRoutine: (id) => patch((d) => ({ routines: d.routines.filter((r) => r.id !== id) })),
 
     addLog: (log) => patch((d) => ({ logs: [log, ...d.logs].sort((a, b) => b.startedAt - a.startedAt) })),
+    updateLog: (log) => patch((d) => ({ logs: d.logs.map((l) => (l.id === log.id ? log : l)).sort((a, b) => b.startedAt - a.startedAt) })),
     deleteLog: (id) => patch((d) => ({ logs: d.logs.filter((l) => l.id !== id) })),
 
     addMetric: (m) => patch((d) => ({ bodyMetrics: [...d.bodyMetrics.filter((x) => x.date !== m.date), m].sort((a, b) => (a.date < b.date ? 1 : -1)) })),
