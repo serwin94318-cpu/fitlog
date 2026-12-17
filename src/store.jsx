@@ -1,0 +1,257 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { uid } from './lib.js';
+
+// ---------- 預設動作庫 ----------
+const E = (id, name, category, trackingType, targetMuscle) => ({ id, name, category, trackingType, targetMuscle, builtin: true });
+export const SEED_EXERCISES = [
+  // 健身房 Day A / Day B
+  E('barbell_curl', '槓鈴二頭彎舉', '重訓', 'weight_reps', '二頭肌'),
+  E('barbell_squat', '槓鈴深蹲', '重訓', 'weight_reps', '腿部/臀部'),
+  E('bulgarian_split_squat', '啞鈴保加利亞分腿蹲', '重訓', 'weight_reps', '腿部/臀部'),
+  E('seated_cable_row', '坐姿划船（器械插銷）', '重訓', 'weight_reps', '背部'),
+  E('single_arm_db_bench', '啞鈴單臂臥推', '重訓', 'weight_reps', '胸部/核心'),
+  E('standing_calf_raise', '槓鈴站姿提踵', '重訓', 'weight_reps', '小腿'),
+  E('barbell_lunge', '槓鈴跨步弓箭步', '重訓', 'weight_reps', '腿部/臀部'),
+  E('lat_pulldown', '滑輪下拉', '重訓', 'weight_reps', '背部'),
+  E('seated_sa_db_ohp', '坐姿單臂啞鈴肩推', '重訓', 'weight_reps', '肩膀'),
+  E('db_romanian_deadlift', '啞鈴羅馬尼亞硬舉（RDL）', '重訓', 'weight_reps', '腿後側/下背'),
+  E('cable_face_pull', '滑輪臉拉（Face Pull）', '重訓', 'weight_reps', '後三角/上背'),
+  E('cable_woodchop', '滑輪轉體伐木', '核心', 'weight_reps', '旋轉核心'),
+  // 其他健身房動作（替代用）
+  E('romanian_deadlift', '槓鈴羅馬尼亞硬舉', '重訓', 'weight_reps', '腿後側/下背'),
+  E('pull_up', '引體向上', '徒手', 'weight_reps', '背部/二頭肌'),
+  E('seated_db_ohp', '坐姿啞鈴肩推', '重訓', 'weight_reps', '肩膀'),
+  // 居家啞鈴循環
+  E('db_goblet_squat', '啞鈴高腳杯深蹲', '重訓', 'weight_reps', '腿部/核心'),
+  E('db_bent_over_row', '啞鈴俯身划船', '重訓', 'weight_reps', '背部'),
+  E('db_floor_press', '啞鈴地板臥推', '重訓', 'weight_reps', '胸部/三頭肌'),
+  E('db_thruster', '啞鈴推舉深蹲 (Thruster)', '有氧', 'time', '全身燃脂'),
+  E('db_russian_twist', '啞鈴俄羅斯轉體', '核心', 'time', '側腹/核心'),
+  // 躺床核心訓練
+  E('bed_knee_touch_crunch', '觸膝捲腹', '核心', 'time', '上腹'),
+  E('bed_alt_leg_raise', '交替直腿', '核心', 'time', '下腹'),
+  E('bed_heel_touch_crunch', '捲腹觸踝', '核心', 'time', '側腹'),
+  E('bed_glute_bridge', '抬臀', '核心', 'time', '臀部/下背'),
+  E('bed_bent_leg_crunch_l', '曲腿捲腹（左/單邊）', '核心', 'time', '全身核心'),
+  E('bed_bent_leg_crunch_r', '曲腿捲腹（右/換邊）', '核心', 'time', '全身核心'),
+  E('bed_bicycle_crunch', '捲腹腳踏車', '核心', 'time', '腹直肌/側腹'),
+  E('bed_reverse_crunch', '反向捲腹', '核心', 'time', '下腹'),
+  E('bed_side_crunch_l', '側體捲腹（左/單邊）', '核心', 'time', '側腹'),
+  E('bed_side_crunch_r', '側體捲腹（右/換邊）', '核心', 'time', '側腹'),
+  E('bed_clasped_glute_bridge', '手交握抬臀', '核心', 'time', '臀部/核心穩定'),
+  // 間歇
+  E('hiit_interval', '間歇訓練（HIIT）', '有氧', 'time', '全身'),
+  // 睡前核心與伸展
+  E('plank', '平板支撐', '核心', 'time', '核心'),
+  E('dead_bug', '死蟲式 (Dead Bug)', '核心', 'time', '深層核心/下腹'),
+  E('cat_cow', '貓牛式伸展', '伸展', 'time', '脊椎/下背'),
+  E('child_pose', '嬰兒式放鬆', '伸展', 'time', '背部/肩頸/放鬆'),
+  E('hip_flexor_stretch', '跪姿髂腰肌伸展', '伸展', 'time', '髖屈肌/腰部'),
+];
+
+// [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註 }]
+const R = (id, name, list) => ({
+  id, name, builtin: true,
+  exercises: list.map(([exerciseId, defaultSets, defaultRestSeconds, o = {}]) => ({
+    exerciseId, defaultSets, defaultRestSeconds,
+    ...(o.duration ? { defaultDuration: o.duration } : {}),
+    ...(o.target ? { targetReps: o.target } : {}),
+  })),
+});
+export const SEED_ROUTINES = [
+  R('rt_gym_day_a', '週一｜健身房 Day A', [
+    ['barbell_curl', 3, 60],
+    ['barbell_squat', 4, 90, { target: '6~8 下' }],
+    ['bulgarian_split_squat', 3, 60, { target: '每邊' }],
+    ['seated_cable_row', 3, 90, { target: '10~12 下' }],
+    ['single_arm_db_bench', 3, 60, { target: '每邊' }],
+    ['standing_calf_raise', 3, 60, { target: '15 下 · 可改徒手/啞鈴' }],
+  ]),
+  R('rt_gym_day_b', '週四｜健身房 Day B', [
+    ['barbell_curl', 3, 60],
+    ['barbell_lunge', 3, 60, { target: '每邊 · 可改啞鈴版' }],
+    ['lat_pulldown', 4, 90, { target: '8~12 下 · 可改引體向上' }],
+    ['seated_sa_db_ohp', 3, 60, { target: '每邊' }],
+    ['db_romanian_deadlift', 3, 90, { target: '10 下' }],
+    ['cable_face_pull', 3, 60, { target: '15 下' }],
+    ['cable_woodchop', 3, 45, { target: '每邊' }],
+  ]),
+  R('rt_home_db_circuit', '居家啞鈴循環', [
+    ['db_goblet_squat', 3, 45], ['db_bent_over_row', 3, 45], ['db_floor_press', 3, 45],
+    ['db_thruster', 3, 45, { duration: 45 }], ['db_russian_twist', 3, 30, { duration: 45 }],
+  ]),
+  R('rt_bed_core_10min', '躺床核心訓練（10分鐘）', [
+    ...['bed_knee_touch_crunch', 'bed_alt_leg_raise', 'bed_heel_touch_crunch', 'bed_glute_bridge',
+      'bed_bent_leg_crunch_l', 'bed_bent_leg_crunch_r', 'bed_bicycle_crunch', 'bed_reverse_crunch',
+      'bed_side_crunch_l', 'bed_side_crunch_r'].map((id) => [id, 1, 10, { duration: 45 }]),
+    ['bed_clasped_glute_bridge', 1, 0, { duration: 45 }],
+  ]),
+  R('rt_bedtime_core', '睡前核心與助眠伸展', [
+    ['plank', 2, 30, { duration: 60 }], ['dead_bug', 2, 30, { duration: 60 }], ['cat_cow', 1, 15, { duration: 60 }],
+    ['hip_flexor_stretch', 2, 15, { duration: 60, target: '左右各 60 秒' }], ['child_pose', 1, 0, { duration: 90 }],
+  ]),
+];
+
+// 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
+const NEW_BY_VERSION = {
+  5: { exercises: ['hiit_interval'], routines: [] },
+  4: {
+    exercises: ['bed_knee_touch_crunch', 'bed_alt_leg_raise', 'bed_heel_touch_crunch', 'bed_glute_bridge', 'bed_bent_leg_crunch_l', 'bed_bent_leg_crunch_r', 'bed_bicycle_crunch', 'bed_reverse_crunch', 'bed_side_crunch_l', 'bed_side_crunch_r', 'bed_clasped_glute_bridge'],
+    routines: ['rt_bed_core_10min'],
+  },
+};
+const NEW_IN_V3 = {
+  exercises: ['barbell_curl', 'seated_cable_row', 'standing_calf_raise', 'barbell_lunge', 'lat_pulldown', 'seated_sa_db_ohp', 'db_romanian_deadlift', 'cable_face_pull', 'cable_woodchop'],
+  routines: ['rt_gym_day_a', 'rt_gym_day_b'],
+};
+const RENAMED_IN_V3 = ['bulgarian_split_squat', 'single_arm_db_bench'];
+
+// 第一版的舊預設 id，用來在升級時清掉沒用過的舊預設
+const OLD_SEED_EX = /^ex_(bb_squat|bss|rdl|hip_thrust|bench|sa_db_press|db_ohp|db_row|lat_pd|db_curl|goblet|pushup|pullup|bw_squat|lunge|glute_bridge|plank|side_plank|deadbug|crunch|catcow|pigeon|hipflexor|child|jj|climber|rope)$/;
+const OLD_SEED_RT = ['rt_legs', 'rt_home_db', 'rt_night'];
+
+export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據' };
+export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [] };
+export const DEFAULT_SETTINGS = { unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH };
+
+const KEY = 'fitlog.data.v1';
+const ACTIVE_KEY = 'fitlog.active.v1';
+const HIIT_KEY = 'fitlog.hiit.v1';
+
+export const storageOK = (() => {
+  try { const k = '__t'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return true; } catch { return false; }
+})();
+const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
+const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const DATA_VERSION = 5;
+export const freshData = () => ({
+  version: DATA_VERSION,
+  exercises: SEED_EXERCISES,
+  routines: SEED_ROUTINES,
+  logs: [],
+  bodyMetrics: [],
+  settings: { ...DEFAULT_SETTINGS },
+});
+
+export const normalize = (d) => ({
+  version: DATA_VERSION,
+  exercises: Array.isArray(d.exercises) ? d.exercises : [],
+  routines: Array.isArray(d.routines) ? d.routines : [],
+  logs: Array.isArray(d.logs) ? d.logs : [],
+  bodyMetrics: Array.isArray(d.bodyMetrics) ? d.bodyMetrics : [],
+  settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), hiit: { ...DEFAULT_HIIT, ...(d.settings?.hiit || {}) }, health: { ...DEFAULT_HEALTH, ...(d.settings?.health || {}) } },
+});
+
+// 舊資料升級：換成新版預設動作/課表，但保留使用者自訂的與用過的
+export function migrate(d) {
+  const v = d.version || 1;
+  if (v >= DATA_VERSION) return normalize(d);
+  const n = normalize(d);
+  const usedNames = new Set(n.logs.map((l) => l.routineName));
+  const usedEx = () => {
+    const u = new Set(n.logs.flatMap((l) => l.records.map((r) => r.exerciseId)));
+    n.routines.forEach((r) => r.exercises.forEach((x) => u.add(x.exerciseId)));
+    return u;
+  };
+  let addEx = [], addRt = [];
+  const add = (x) => { addEx = [...addEx, ...x.exercises]; addRt = [...addRt, ...x.routines]; };
+  if (v < 3) add(NEW_IN_V3);
+  Object.entries(NEW_BY_VERSION).forEach(([ver, x]) => { if (v < Number(ver)) add(x); });
+  if (v < 2) {
+    // v1 → 清掉沒用過的第一版預設，補上全部新預設
+    n.routines = n.routines.filter((r) => !OLD_SEED_RT.includes(r.id) || usedNames.has(r.name));
+    const u = usedEx();
+    n.exercises = n.exercises.filter((e) => !OLD_SEED_EX.test(e.id) || u.has(e.id));
+    addEx = SEED_EXERCISES.map((e) => e.id); addRt = SEED_ROUTINES.map((r) => r.id);
+  }
+  if (v < 3) {
+    // v2 → 舊的「健身房專項重訓」換成 Day A / Day B（練過的就保留）
+    n.routines = n.routines.filter((r) => r.id !== 'rt_gym_badminton' || usedNames.has(r.name));
+    n.exercises = n.exercises.map((e) => {
+      const s = RENAMED_IN_V3.includes(e.id) && e.builtin && SEED_EXERCISES.find((x) => x.id === e.id);
+      return s ? { ...e, name: s.name, targetMuscle: s.targetMuscle } : e;
+    });
+  }
+  const has = new Set(n.exercises.map((e) => e.id));
+  const hasRt = new Set(n.routines.map((r) => r.id));
+  return {
+    ...n,
+    exercises: [...SEED_EXERCISES.filter((e) => addEx.includes(e.id) && !has.has(e.id)), ...n.exercises],
+    routines: [...n.routines, ...SEED_ROUTINES.filter((r) => addRt.includes(r.id) && !hasRt.has(r.id))],
+  };
+}
+
+export const validateBackup = (d) =>
+  d && typeof d === 'object' && Array.isArray(d.exercises) && Array.isArray(d.routines) && Array.isArray(d.logs);
+
+const Ctx = createContext(null);
+export const useStore = () => useContext(Ctx);
+
+export function StoreProvider({ children }) {
+  const [data, setData] = useState(() => { const d = read(KEY); return d ? migrate(d) : freshData(); });
+  const [active, setActive] = useState(() => read(ACTIVE_KEY));
+
+  useEffect(() => write(KEY, data), [data]);
+  useEffect(() => write(ACTIVE_KEY, active), [active]);
+  const [hiit, setHiit] = useState(() => { const h = read(HIIT_KEY); return h ? { ...h, running: false, remain: h.running ? Math.max(0, h.endAt - Date.now()) : h.remain } : null; });
+  useEffect(() => write(HIIT_KEY, hiit), [hiit]);
+
+  const patch = useCallback((fn) => setData((d) => ({ ...d, ...fn(d) })), []);
+
+  const api = useMemo(() => ({
+    ...data,
+    active,
+    setActive,
+    hiit,
+    setHiit,
+    replaceAll: (d) => setData(migrate(d)),
+    resetAll: () => { setData(freshData()); setActive(null); setHiit(null); },
+    setSettings: (s) => patch((d) => ({ settings: { ...d.settings, ...s } })),
+
+    saveExercise: (ex) => patch((d) => {
+      const exists = d.exercises.some((e) => e.id === ex.id);
+      return { exercises: exists ? d.exercises.map((e) => (e.id === ex.id ? ex : e)) : [...d.exercises, { ...ex, id: ex.id || uid('ex') }] };
+    }),
+    deleteExercise: (id) => patch((d) => ({
+      exercises: d.exercises.filter((e) => e.id !== id),
+      routines: d.routines.map((r) => ({ ...r, exercises: r.exercises.filter((x) => x.exerciseId !== id) })),
+    })),
+
+    saveRoutine: (rt) => patch((d) => {
+      const exists = d.routines.some((r) => r.id === rt.id);
+      return { routines: exists ? d.routines.map((r) => (r.id === rt.id ? rt : r)) : [...d.routines, { ...rt, id: rt.id || uid('rt') }] };
+    }),
+    deleteRoutine: (id) => patch((d) => ({ routines: d.routines.filter((r) => r.id !== id) })),
+
+    addLog: (log) => patch((d) => ({ logs: [log, ...d.logs].sort((a, b) => b.startedAt - a.startedAt) })),
+    deleteLog: (id) => patch((d) => ({ logs: d.logs.filter((l) => l.id !== id) })),
+
+    addMetric: (m) => patch((d) => ({ bodyMetrics: [...d.bodyMetrics.filter((x) => x.date !== m.date), m].sort((a, b) => (a.date < b.date ? 1 : -1)) })),
+    deleteMetric: (id) => patch((d) => ({ bodyMetrics: d.bodyMetrics.filter((m) => m.id !== id) })),
+  }), [data, active, hiit, patch]);
+
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}
+
+// 找某動作最近一次的紀錄（logs 已依時間新→舊排序）
+export function lastRecord(logs, exerciseId) {
+  for (const l of logs) {
+    const r = l.records.find((x) => x.exerciseId === exerciseId);
+    if (r && r.sets.length) return { log: l, record: r };
+  }
+  return null;
+}
+
+// 每 250ms 更新的時鐘（只有需要時才開）
+export function useNow(on = true, ms = 250) {
+  const [now, setNow] = useState(Date.now());
+  const ref = useRef();
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    ref.current = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(ref.current);
+  }, [on, ms]);
+  return now;
+}

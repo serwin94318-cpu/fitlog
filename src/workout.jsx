@@ -1,0 +1,608 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Play, Plus, Pencil, Trash2, ChevronUp, ChevronDown, X, Check, Timer, Clock, Flame, Zap,
+  SkipForward, MoreHorizontal, Repeat, Trophy, Square, Watch, Dumbbell, ListPlus, CalendarCheck,
+} from 'lucide-react';
+import { useStore, lastRecord, useNow } from './store.jsx';
+import { Sheet, Stepper, useDialog, cx, Empty } from './ui.jsx';
+import { ExercisePicker, CatTag } from './exercises.jsx';
+import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './hiit.jsx';
+import {
+  uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
+  unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT,
+} from './lib.js';
+
+// ---------- 建立一個進行中的訓練 ----------
+const newSet = () => ({ id: uid('s'), weight: '', reps: '', duration: '', completed: false });
+const makeItem = (exerciseId, sets = 3, restSeconds = 90, defaultDuration = null, targetReps = '') => ({
+  key: uid('it'), exerciseId, restSeconds, defaultDuration, targetReps, sets: Array.from({ length: Math.max(1, sets) }, newSet),
+});
+export const buildWorkout = (routine, settings) => ({
+  id: uid('w'),
+  routineId: routine?.id || null,
+  routineName: routine?.name || '自由訓練',
+  startedAt: Date.now(),
+  unit: settings.unit,
+  rest: null,
+  items: routine ? routine.exercises.map((x) => makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || '')) : [],
+});
+
+// ================= 首頁 / 課表 =================
+export function WorkoutTab() {
+  const store = useStore();
+  const { routines, exercises, logs, active, setActive, settings, deleteRoutine, hiit, setHiit } = store;
+  const [hiitOpen, setHiitOpen] = useState(false);
+  const exMap = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])), [exercises]);
+  const autoPlay = async (r) => {
+    unlockAudio();
+    if (hiit && !hiit.finished && !(await confirm({ title: '已有進行中的計時', message: '要放棄目前的計時並開始這個課表嗎？', danger: true, okText: '開始' }))) return;
+    const ints = buildRoutineIntervals(r, exMap, settings.hiit?.prep ?? 10);
+    if (!ints.length) return;
+    setHiit({ ...newSession(r.name, ints), running: true, endAt: Date.now() + ints[0].secs * 1000 });
+  };
+  const { confirm, notify } = useDialog();
+  const [edit, setEdit] = useState(null); // null | 'new' | routine
+  const [menu, setMenu] = useState(null);
+  const now = useNow(!!active, 1000);
+  const exName = (id) => exercises.find((e) => e.id === id)?.name;
+
+  const start = async (routine) => {
+    unlockAudio();
+    if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並開始新的訓練嗎？`, danger: true, okText: '放棄並開始' }))) return;
+    setActive(buildWorkout(routine, settings));
+  };
+
+  const week = useMemo(() => {
+    const d = new Date(); const day = (d.getDay() + 6) % 7;
+    const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+    const from = ymd(mon);
+    const ls = logs.filter((l) => l.date >= from);
+    const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); return ymd(x); });
+    return { count: ls.length, secs: ls.reduce((a, l) => a + l.durationSeconds, 0), vol: ls.reduce((a, l) => a + logVolume(l), 0), days, has: new Set(ls.map((l) => l.date)) };
+  }, [logs]);
+  const today = ymd();
+  const hour = new Date().getHours();
+  const hello = hour < 11 ? '早安' : hour < 18 ? '午安' : '晚安';
+
+  return (
+    <div>
+      <header className="pt-2 pb-2">
+        <div className="text-muted text-[14px]">{new Date().toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' })}</div>
+        <h1 className="text-3xl font-bold mt-0.5">{hello}，今天練什麼？</h1>
+      </header>
+
+      {active && (
+        <button onClick={() => setActive({ ...active, min: false })} className="mt-3 w-full rounded-2xl bg-accent text-black p-4 flex items-center gap-3 text-left pulse-ring">
+          <div className="w-12 h-12 rounded-xl bg-black/15 flex items-center justify-center"><Flame size={26} /></div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[13px] font-semibold opacity-70">訓練進行中</div>
+            <div className="font-bold text-lg truncate">{active.routineName}</div>
+            {active.rest && <div className="text-[13px] font-semibold">休息中 · 剩 {fmtClock(Math.max(0, Math.ceil((active.rest.endAt - now) / 1000)))}</div>}
+          </div>
+          <div className="font-display text-2xl font-bold tabular-nums">{fmtClock((now - active.startedAt) / 1000)}</div>
+        </button>
+      )}
+
+      {/* 本週概況 */}
+      <div className="card p-4 mt-4">
+        <div className="flex items-center justify-between">
+          <div className="text-[13px] font-semibold text-muted">本週</div>
+          <div className="text-[13px] text-muted">{week.count} 次 · {fmtDur(week.secs)}</div>
+        </div>
+        <div className="grid grid-cols-7 gap-1.5 mt-3">
+          {week.days.map((d, i) => (
+            <div key={d} className="flex flex-col items-center gap-1.5">
+              <span className={cx('text-[12px]', d === today ? 'text-white font-semibold' : 'text-muted')}>{'一二三四五六日'[i]}</span>
+              <span className={cx('w-full aspect-square max-w-[40px] rounded-xl flex items-center justify-center border',
+                week.has.has(d) ? 'bg-accent border-accent text-black' : d === today ? 'border-white/60' : 'border-line bg-bg')}>
+                {week.has.has(d) && <Check size={16} strokeWidth={3} />}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 mt-4">
+        <button onClick={() => start(null)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1">
+          <Zap size={20} className="text-blue" /> 空白訓練
+        </button>
+        <button onClick={() => setHiitOpen(true)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1">
+          <Repeat size={20} className="text-accent" /> HIIT 計時器
+        </button>
+      </div>
+
+      <div className="flex items-end justify-between mt-6 mb-2 px-1">
+        <h2 className="text-[13px] font-semibold text-muted">我的課表</h2>
+        <button className="text-accent text-[14px] font-medium h-9 px-2 flex items-center gap-1" onClick={() => setEdit('new')}><Plus size={16} /> 新增課表</button>
+      </div>
+      <div className="space-y-3">
+        {routines.map((r) => {
+          const sets = r.exercises.reduce((a, x) => a + x.defaultSets, 0);
+          const last = logs.find((l) => l.routineName === r.name);
+          return (
+            <div key={r.id} className="card p-4">
+              <div className="flex items-start gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="text-lg font-semibold truncate">{r.name}</div>
+                  <div className="text-[13px] text-muted mt-0.5">{r.exercises.length} 個動作 · {sets} 組{last ? ` · 上次 ${last.date.slice(5).replace('-', '/')}` : ''}</div>
+                </div>
+                <button className="icon-btn -mr-2 -mt-1" onClick={() => setMenu(r)} aria-label="更多"><MoreHorizontal size={22} /></button>
+              </div>
+              <div className="text-[14px] text-neutral-300 mt-2 line-clamp-2 leading-relaxed">
+                {r.exercises.map((x) => exName(x.exerciseId)).filter(Boolean).join('、') || '尚未加入動作'}
+              </div>
+              {isTimedRoutine(r, exMap) ? (
+                <div className="grid grid-cols-2 gap-2 mt-3">
+                  <button className="btn btn-primary h-12" onClick={() => autoPlay(r)}><Repeat size={18} /> 自動循環</button>
+                  <button className="btn btn-ghost h-12" onClick={() => start(r)}><Play size={16} fill="currentColor" /> 逐組記錄</button>
+                </div>
+              ) : (
+                <button className="btn btn-primary w-full mt-3 h-12" onClick={() => start(r)}><Play size={18} fill="currentColor" /> 開始訓練</button>
+              )}
+            </div>
+          );
+        })}
+        {!routines.length && <Empty icon={ListPlus} title="還沒有課表" text="建立常用的課表模板，下次一鍵開始。" />}
+        <button className="w-full rounded-2xl border border-dashed border-line2 h-14 text-muted flex items-center justify-center gap-2" onClick={() => setEdit('new')}><Plus size={18} /> 新增課表模板</button>
+      </div>
+
+      <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.name} full={false}>
+        <div className="space-y-2 pb-2">
+          <button className="btn btn-ghost w-full justify-start" onClick={() => { setEdit(menu); setMenu(null); }}><Pencil size={18} /> 編輯課表</button>
+          <button className="btn btn-ghost w-full justify-start" onClick={() => {
+            store.saveRoutine({ ...menu, id: uid('rt'), name: `${menu.name}（複製）` }); notify('已複製課表'); setMenu(null);
+          }}><ListPlus size={18} /> 複製一份</button>
+          <button className="btn btn-ghost w-full justify-start text-red-400" onClick={async () => {
+            const r = menu; setMenu(null);
+            if (await confirm({ title: `刪除「${r.name}」？`, message: '過去的訓練紀錄不受影響。', danger: true, okText: '刪除' })) { deleteRoutine(r.id); notify('已刪除課表'); }
+          }}><Trash2 size={18} /> 刪除課表</button>
+        </div>
+      </Sheet>
+      <HiitSetup open={hiitOpen} onClose={() => setHiitOpen(false)} />
+      <RoutineEditor open={!!edit} initial={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />
+    </div>
+  );
+}
+
+// ================= 課表編輯器 =================
+function RoutineEditor({ open, initial, onClose }) {
+  const { exercises, saveRoutine, settings } = useStore();
+  const { notify } = useDialog();
+  const [r, setR] = useState({ name: '', exercises: [] });
+  const [picking, setPicking] = useState(false);
+  const [was, setWas] = useState(false);
+  if (open !== was) { setWas(open); if (open) setR(initial ? JSON.parse(JSON.stringify(initial)) : { name: '', exercises: [] }); }
+  const upd = (i, k, v) => setR((x) => ({ ...x, exercises: x.exercises.map((e, j) => (j === i ? { ...e, [k]: v } : e)) }));
+  const move = (i, d) => setR((x) => { const a = [...x.exercises]; const j = i + d; if (j < 0 || j >= a.length) return x; [a[i], a[j]] = [a[j], a[i]]; return { ...x, exercises: a }; });
+  const remove = (i) => setR((x) => ({ ...x, exercises: x.exercises.filter((_, j) => j !== i) }));
+  const save = () => {
+    if (!r.name.trim()) return notify('請輸入課表名稱', 'err');
+    saveRoutine({ ...r, name: r.name.trim(), id: r.id || uid('rt') });
+    notify(initial ? '課表已更新' : '課表已建立');
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={initial ? '編輯課表' : '新增課表'}
+      action={<button className="btn btn-primary h-10 px-5" onClick={save}>儲存</button>}>
+      <label className="lbl">課表名稱</label>
+      <input className="inp text-left" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="例如：健身房上肢日" />
+      <div className="lbl mt-5">動作（{r.exercises.length}）</div>
+      <div className="space-y-2">
+        {r.exercises.map((x, i) => {
+          const ex = exercises.find((e) => e.id === x.exerciseId);
+          return (
+            <div key={i} className="card p-3">
+              <div className="flex items-center gap-2">
+                <div className="flex flex-col -my-1">
+                  <button className="h-6 w-8 flex items-center justify-center text-muted disabled:opacity-20" disabled={!i} onClick={() => move(i, -1)} aria-label="上移"><ChevronUp size={18} /></button>
+                  <button className="h-6 w-8 flex items-center justify-center text-muted disabled:opacity-20" disabled={i === r.exercises.length - 1} onClick={() => move(i, 1)} aria-label="下移"><ChevronDown size={18} /></button>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium truncate">{ex?.name || '（已刪除的動作）'}</div>
+                  {ex && <div className="text-[12px] text-muted">{ex.category} · {ex.trackingType === 'time' ? '計時' : '重量×次數'}</div>}
+                </div>
+                <button className="icon-btn text-muted" onClick={() => remove(i)} aria-label="移除"><X size={20} /></button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                <div className="bg-bg rounded-xl border border-line p-2 flex flex-col items-center">
+                  <span className="text-[12px] text-muted mb-1">組數</span>
+                  <Stepper value={x.defaultSets} min={1} max={20} onChange={(v) => upd(i, 'defaultSets', v)} label="組數" />
+                </div>
+                <div className="bg-bg rounded-xl border border-line p-2 flex flex-col items-center">
+                  <span className="text-[12px] text-muted mb-1">組間休息</span>
+                  <Stepper value={x.defaultRestSeconds} min={0} max={600} step={15} fmt={fmtSec} onChange={(v) => upd(i, 'defaultRestSeconds', v)} label="休息秒數" />
+                </div>
+              </div>
+              <input className="inp text-left mt-2 h-11 text-[15px]" placeholder="目標次數／備註（例如 8~12 下、每邊）" value={x.targetReps || ''}
+                onChange={(e) => upd(i, 'targetReps', e.target.value)} aria-label="目標次數或備註" />
+              {ex?.trackingType === 'time' && (
+                <div className="mt-2 bg-bg rounded-xl border border-line px-3 py-2 flex items-center justify-between">
+                  <span className="text-[13px] text-muted">每組秒數</span>
+                  <Stepper value={x.defaultDuration || 30} min={5} max={600} step={15} fmt={fmtSec} onChange={(v) => upd(i, 'defaultDuration', v)} label="每組秒數" />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <button className="btn btn-ghost w-full mt-3 h-14 text-accent" onClick={() => setPicking(true)}><Plus size={20} /> 加入動作</button>
+      <div className="h-8" />
+      <ExercisePicker open={picking} onClose={() => setPicking(false)}
+        onPick={(ids) => setR((x) => ({ ...x, exercises: [...x.exercises, ...ids.map((id) => ({ exerciseId: id, defaultSets: 3, defaultRestSeconds: settings.defaultRest }))] }))} />
+    </Sheet>
+  );
+}
+
+// ================= 訓練執行模式 =================
+export function ActiveWorkout() {
+  const store = useStore();
+  const { active, setActive, exercises, logs, settings, addLog } = store;
+  const { confirm, notify } = useDialog();
+  const [timer, setTimer] = useState(null); // {key,setId,mode:'down'|'up',startAt,target}
+  const [picking, setPicking] = useState(false);
+  const [itemMenu, setItemMenu] = useState(null);
+  const now = useNow(true, 250);
+  const lastBeep = useRef(null);
+  const unit = active.unit;
+
+  const exMap = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])), [exercises]);
+  const bestMap = useMemo(() => bestByExercise(logs), [logs]);
+  const isPR = (it, s, type) => {
+    const b = bestMap[it.exerciseId];
+    if (!b || !s.completed || s.isWarmup) return false;
+    if (type === 'time') return (num(s.duration) || 0) > b.dur && b.dur > 0;
+    const w = num(s.weight) != null ? fromUnit(num(s.weight), unit) : 0;
+    if (w > 0) return b.w > 0 && w > b.w + 1e-6;
+    return b.w === 0 && b.reps > 0 && (num(s.reps) || 0) > b.reps;
+  };
+  const prevMap = useMemo(() => {
+    const m = {};
+    active.items.forEach((it) => { m[it.exerciseId] = lastRecord(logs, it.exerciseId); });
+    return m;
+  }, [logs, active.items]);
+
+  const update = (fn) => setActive((a) => (a ? fn(a) : a));
+  const updItem = (key, fn) => update((a) => ({ ...a, items: a.items.map((it) => (it.key === key ? fn(it) : it)) }));
+  const updSet = (key, setId, p) => updItem(key, (it) => ({ ...it, sets: it.sets.map((s) => (s.id === setId ? { ...s, ...p } : s)) }));
+
+  // 螢幕常亮
+  useEffect(() => {
+    let lock;
+    const req = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch {} };
+    req();
+    const onVis = () => document.visibilityState === 'visible' && req();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { document.removeEventListener('visibilitychange', onVis); try { lock?.release(); } catch {} };
+  }, []);
+
+  const startRest = (secs) => {
+    if (!secs) return;
+    update((a) => ({ ...a, rest: { endAt: Date.now() + secs * 1000, total: secs } }));
+  };
+
+  const prevFor = (it, idx) => {
+    const all = prevMap[it.exerciseId]?.record?.sets;
+    if (!all?.length) return null;
+    const warm = !!it.sets[idx]?.isWarmup;
+    const k = it.sets.slice(0, idx).filter((x) => !!x.isWarmup === warm).length;
+    const p = all.filter((x) => !!x.isWarmup === warm);
+    if (!p.length) return warm ? null : all[all.length - 1];
+    return p[k] || p[p.length - 1];
+  };
+  const [setMenu, setSetMenu] = useState(null); // { key, setId }
+  const [rpeAsk, setRpeAsk] = useState(null); // setId
+
+  const completeSet = (it, s, idx, extra = {}) => {
+    unlockAudio();
+    const ex = exMap[it.exerciseId];
+    const prev = prevFor(it, idx);
+    if (s.completed) return updSet(it.key, s.id, { completed: false });
+    const p = { completed: true, ...extra };
+    if (ex?.trackingType === 'time') {
+      if (p.duration == null && s.duration === '') p.duration = String(prev?.duration || it.defaultDuration || 30);
+    } else {
+      if (s.weight === '' && prev?.weight) p.weight = String(round1(toUnit(prev.weight, unit)));
+      if (s.reps === '') {
+        if (prev?.reps) p.reps = String(prev.reps);
+        else return notify('請先輸入次數', 'err');
+      }
+    }
+    updSet(it.key, s.id, p);
+    startRest(it.restSeconds);
+    if (settings.askRpe && !s.isWarmup && ex?.trackingType !== 'time') setRpeAsk(s.id);
+  };
+
+  // 計時類：倒數 / 碼錶
+  const startTimer = (it, s, idx, mode) => {
+    unlockAudio();
+    const prev = prevFor(it, idx);
+    const target = num(s.duration) || prev?.duration || it.defaultDuration || 30;
+    update((a) => ({ ...a, rest: null }));
+    lastBeep.current = null;
+    setTimer({ key: it.key, setId: s.id, idx, mode, startAt: Date.now(), target });
+  };
+  const stopTimer = (finish = true) => {
+    if (!timer) return;
+    const it = active.items.find((x) => x.key === timer.key);
+    const s = it?.sets.find((x) => x.id === timer.setId);
+    const elapsed = Math.round((Date.now() - timer.startAt) / 1000);
+    setTimer(null);
+    if (finish && it && s && !s.completed) completeSet(it, s, timer.idx, { duration: String(timer.mode === 'down' ? Math.min(elapsed, timer.target) : elapsed) });
+  };
+  const timerLeft = timer ? (timer.mode === 'down' ? timer.target - (now - timer.startAt) / 1000 : (now - timer.startAt) / 1000) : 0;
+  useEffect(() => {
+    if (!timer || timer.mode !== 'down') return;
+    const left = Math.ceil(timerLeft);
+    if (left <= 3 && left > 0 && lastBeep.current !== left) { lastBeep.current = left; tick(settings); }
+    if (timerLeft <= 0) {
+      alertDone(settings);
+      const it = active.items.find((x) => x.key === timer.key);
+      const s = it?.sets.find((x) => x.id === timer.setId);
+      setTimer(null);
+      if (it && s && !s.completed) completeSet(it, s, timer.idx, { duration: String(timer.target) });
+    }
+  }, [now]); // eslint-disable-line
+
+  // 組間休息結束
+  const rest = active.rest;
+  const restLeft = rest ? (rest.endAt - now) / 1000 : 0;
+  useEffect(() => {
+    if (!rest) return;
+    const left = Math.ceil(restLeft);
+    if (left <= 3 && left > 0 && lastBeep.current !== 'r' + left) { lastBeep.current = 'r' + left; tick(settings); }
+    if (restLeft <= 0) {
+      update((a) => ({ ...a, rest: null }));
+      // 若是很久以前就結束（例如重新整理），不再響
+      if (restLeft > -5) { alertDone(settings); notify('休息結束，上吧！'); }
+    }
+  }, [now]); // eslint-disable-line
+  const adjRest = (d) => update((a) => (a.rest ? { ...a, rest: { ...a.rest, endAt: Math.max(Date.now() + 1000, a.rest.endAt + d * 1000), total: Math.max(1, a.rest.total + d) } } : a));
+
+  const elapsed = (now - active.startedAt) / 1000;
+  const doneSets = active.items.reduce((a, it) => a + it.sets.filter((s) => s.completed).length, 0);
+  const totalSets = active.items.reduce((a, it) => a + it.sets.length, 0);
+
+  const finish = async () => {
+    if (!doneSets) {
+      if (await confirm({ title: '還沒有完成任何一組', message: '要直接放棄這次訓練嗎？', danger: true, okText: '放棄訓練' })) setActive(null);
+      return;
+    }
+    if (!(await confirm({ title: '完成訓練？', message: `已完成 ${doneSets} / ${totalSets} 組，未勾選的組數不會儲存。`, okText: '完成並儲存' }))) return;
+    const records = active.items.map((it) => {
+      const ex = exMap[it.exerciseId];
+      const type = ex?.trackingType || 'weight_reps';
+      const done = it.sets.filter((s) => s.completed);
+      const sets = done.map((s, i) => ({
+        setNumber: done.slice(0, i + 1).filter((x) => !!x.isWarmup === !!s.isWarmup).length,
+        weight: type === 'time' ? null : (num(s.weight) != null ? fromUnit(num(s.weight), unit) : null),
+        reps: type === 'time' ? null : num(s.reps),
+        duration: type === 'time' ? num(s.duration) : null,
+        isWarmup: !!s.isWarmup,
+        rpe: num(s.rpe),
+        completed: true,
+      }));
+      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, sets };
+    }).filter((r) => r.sets.length);
+    const log = {
+      id: uid('log'), date: ymd(new Date(active.startedAt)), startedAt: active.startedAt,
+      routineName: active.routineName, durationSeconds: Math.round(elapsed), records,
+    };
+    addLog(log);
+    setActive(null);
+    const prNames = active.items.filter((it) => it.sets.some((s) => isPR(it, s, exMap[it.exerciseId]?.trackingType))).map((it) => exMap[it.exerciseId]?.name).filter(Boolean);
+    notify(prNames.length ? `訓練完成！刷新 ${prNames.length} 項 PR：${[...new Set(prNames)].join('、')}` : `訓練完成！${fmtDur(log.durationSeconds)} · ${doneSets} 組`);
+  };
+  const discard = async () => {
+    if (await confirm({ title: '放棄這次訓練？', message: '目前的紀錄將不會儲存。', danger: true, okText: '放棄' })) setActive(null);
+  };
+
+  return (
+    <div className={cx('fixed inset-0 z-30 bg-bg flex flex-col', active.min && 'hidden')}>
+      {/* 頂部 */}
+      <div className="pt-safe bg-bg/95 backdrop-blur border-b border-line">
+        <div className="flex items-center gap-2 px-3 h-16">
+          <button className="icon-btn" onClick={() => update((a) => ({ ...a, min: true }))} aria-label="縮小，回到首頁"><ChevronDown size={26} /></button>
+          <div className="flex-1 min-w-0 text-center">
+            <div className="text-[13px] text-muted truncate">{active.routineName}</div>
+            <div className="font-display text-2xl font-bold tabular-nums leading-tight">{fmtClock(elapsed)}</div>
+          </div>
+          <button className="btn btn-primary h-11 px-4" onClick={finish}>完成</button>
+        </div>
+        <div className="h-1 bg-line"><div className="h-full bg-accent transition-all" style={{ width: `${totalSets ? (doneSets / totalSets) * 100 : 0}%` }} /></div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto overscroll-contain px-3 pt-3" style={{ paddingBottom: rest ? 180 : 40 }}>
+        {active.items.map((it) => {
+          const ex = exMap[it.exerciseId] || { name: '（已刪除的動作）', trackingType: 'weight_reps', category: '' };
+          const isTime = ex.trackingType === 'time';
+          const prev = prevMap[it.exerciseId];
+          const allDone = it.sets.every((s) => s.completed);
+          return (
+            <div key={it.key} className={cx('card mb-3 overflow-hidden', allDone && 'border-accent/40')}>
+              <div className="flex items-start gap-2 p-3 pb-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[17px] font-semibold truncate">{ex.name}</h3>
+                    {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
+                  </div>
+                  {it.sets.length > 0 && (
+                    <div className="text-[13px] text-accent mt-0.5 truncate">目標 {it.sets.length} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
+                  )}
+                  <div className="text-[13px] text-muted mt-0.5 truncate">
+                    {prev ? <>上次 <span className="text-blue">{prev.record.sets.map((s) => setText(s, ex.trackingType, unit)).join('、')}</span></> : '第一次做這個動作'}
+                  </div>
+                </div>
+                <button className="icon-btn -mr-1" onClick={() => setItemMenu(it)} aria-label="動作選項"><MoreHorizontal size={22} /></button>
+              </div>
+
+              {/* 計時面板 */}
+              {timer?.key === it.key && (
+                <div className="mx-3 mb-2 rounded-2xl bg-blue/10 border border-blue/40 p-3 flex items-center gap-3">
+                  <div className="flex-1">
+                    <div className="text-[12px] text-blue font-semibold">{timer.mode === 'down' ? `倒數 · 第 ${timer.idx + 1} 組` : `碼錶 · 第 ${timer.idx + 1} 組`}</div>
+                    <div className="font-display text-5xl font-bold tabular-nums leading-none mt-1">{fmtClock(Math.max(0, timer.mode === 'down' ? Math.ceil(timerLeft) : timerLeft))}</div>
+                  </div>
+                  <button className="icon-btn bg-card2 text-muted" onClick={() => stopTimer(false)} aria-label="取消計時"><X size={22} /></button>
+                  <button className="h-14 px-4 rounded-2xl bg-blue text-white font-semibold flex items-center gap-1.5" onClick={() => stopTimer(true)}><Square size={16} fill="currentColor" /> 完成</button>
+                </div>
+              )}
+
+              <div className="px-3">
+                <div className={cx('grid gap-2 text-[12px] text-muted font-medium pb-1', isTime ? 'grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_3.25rem_3.25rem]' : 'grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_3.25rem]')}>
+                  <span className="text-center">組</span><span>上次</span>
+                  {isTime ? <span className="text-center">秒數</span> : <><span className="text-center">{unit}</span><span className="text-center">次數</span></>}
+                  <span />{isTime && <span />}
+                </div>
+                {it.sets.map((s, idx) => {
+                  const p = prevFor(it, idx);
+                  const running = timer?.setId === s.id;
+                  const no = it.sets.slice(0, idx + 1).filter((x) => !x.isWarmup).length;
+                  return (
+                    <React.Fragment key={s.id}>
+                    <div className={cx('grid gap-2 items-center py-1.5 rounded-xl -mx-1 px-1 transition-colors',
+                      isTime ? 'grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_3.25rem_3.25rem]' : 'grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_3.25rem]',
+                      s.completed && 'bg-accent/10')}>
+                      <button className={cx('h-12 -mx-1 rounded-lg font-semibold tabular-nums active:bg-line', s.isWarmup ? 'text-amber-400' : s.completed ? 'text-accent' : 'text-muted')}
+                        onClick={() => setSetMenu({ key: it.key, setId: s.id })} aria-label={`第${idx + 1}組選項（熱身組、RPE）`}>{s.isWarmup ? 'W' : no}</button>
+                      {isPR(it, s, ex.trackingType) ? <span className="justify-self-start inline-flex items-center gap-1 h-6 px-2 rounded-md bg-accent text-black text-[12px] font-bold"><Trophy size={13} /> PR{s.rpe ? ` @${s.rpe}` : ''}</span>
+                        : s.completed && s.rpe ? <span className="text-[13px] font-semibold tabular-nums">RPE {s.rpe}</span>
+                        : <span className="text-[13px] text-muted truncate tabular-nums">{p ? setText(p, ex.trackingType, unit, { rpe: false }) : s.isWarmup ? '熱身' : '—'}</span>}
+                      {isTime ? (
+                        <input className="inp inp-set" inputMode="numeric" placeholder={String(p?.duration || it.defaultDuration || 30)} value={s.duration}
+                          disabled={s.completed} onChange={(e) => updSet(it.key, s.id, { duration: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組秒數`} />
+                      ) : (
+                        <>
+                          <input className="inp inp-set" inputMode="decimal" placeholder={p?.weight ? fmtW(p.weight, unit) : '0'} value={s.weight}
+                            disabled={s.completed} onChange={(e) => updSet(it.key, s.id, { weight: e.target.value.replace(/[^\d.,]/g, '') })} aria-label={`第${idx + 1}組重量`} />
+                          <input className="inp inp-set" inputMode="numeric" placeholder={p?.reps ? String(p.reps) : '次'} value={s.reps}
+                            disabled={s.completed} onChange={(e) => updSet(it.key, s.id, { reps: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組次數`} />
+                        </>
+                      )}
+                      {isTime && (
+                        <button className={cx('set-btn', running ? 'bg-blue text-white' : 'bg-blue/15 text-blue')} disabled={s.completed || (timer && !running)}
+                          onClick={() => (running ? stopTimer(true) : startTimer(it, s, idx, 'down'))} aria-label="開始倒數">
+                          {running ? <Square size={16} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+                        </button>
+                      )}
+                      <button className={cx('set-btn', s.completed ? 'bg-accent text-black' : 'bg-card2 text-muted border border-line')}
+                        onClick={() => completeSet(it, s, idx)} aria-label={s.completed ? '取消完成' : '完成這組'}>
+                        <Check size={22} strokeWidth={3} />
+                      </button>
+                    </div>
+                    {rpeAsk === s.id && s.completed && (
+                      <div className="mb-1.5 mt-0.5 rounded-xl bg-bg border border-line p-2 pop-in">
+                        <div className="flex items-center justify-between px-1 mb-1.5 text-[12px] text-muted">
+                          <span>這組感覺如何？RPE（自覺強度）</span>
+                          <button className="h-7 px-2 text-muted" onClick={() => setRpeAsk(null)}>略過</button>
+                        </div>
+                        <div className="grid grid-cols-9 gap-1">
+                          {RPE_VALUES.map((v) => (
+                            <button key={v} onClick={() => { updSet(it.key, s.id, { rpe: String(v) }); setRpeAsk(null); }}
+                              className={cx('h-11 rounded-lg text-[13px] font-semibold tabular-nums', v >= 9.5 ? 'bg-red-500/15 text-red-300' : v >= 8 ? 'bg-amber-400/15 text-amber-300' : 'bg-accent/15 text-accent')}>{v}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2 p-3 pt-2">
+                <button className="btn btn-ghost h-11 text-[14px]" onClick={() => updItem(it.key, (x) => ({ ...x, sets: [...x.sets, newSet()] }))}><Plus size={16} /> 加一組</button>
+                {isTime ? (
+                  <button className="btn btn-ghost h-11 text-[14px]" disabled={!!timer || allDone} onClick={() => {
+                    const idx = it.sets.findIndex((s) => !s.completed); if (idx >= 0) startTimer(it, it.sets[idx], idx, 'up');
+                  }}><Watch size={16} /> 碼錶計時</button>
+                ) : (
+                  <button className="btn btn-ghost h-11 text-[14px] text-amber-400" onClick={() => updItem(it.key, (x) => { const n = x.sets.filter((y) => y.isWarmup).length; const a = [...x.sets]; a.splice(n, 0, { ...newSet(), isWarmup: true }); return { ...x, sets: a }; })}><Plus size={16} /> 熱身組</button>
+                )}
+              </div>
+              <div className="px-3 pb-3 -mt-1 flex items-center justify-between text-[13px] text-muted">
+                <span className="flex items-center gap-1"><Clock size={14} /> 組間休息</span>
+                <Stepper value={it.restSeconds} step={15} min={0} max={600} fmt={fmtSec} label="休息"
+                  onChange={(v) => updItem(it.key, (x) => ({ ...x, restSeconds: v }))} />
+              </div>
+            </div>
+          );
+        })}
+
+        {!active.items.length && <Empty icon={Dumbbell} title="這是空白訓練" text="加入動作開始記錄吧。" />}
+        <button className="btn btn-ghost w-full h-14 mt-1 text-accent" onClick={() => setPicking(true)}><Plus size={20} /> 加入動作</button>
+        <button className="btn btn-primary w-full h-14 mt-3 text-[17px]" onClick={finish}><CalendarCheck size={20} /> 完成訓練</button>
+        <button className="btn w-full h-12 mt-3 text-red-400" onClick={discard}><X size={18} /> 放棄這次訓練</button>
+      </div>
+
+      {/* 組間休息浮動條 */}
+      {rest && (
+        <div className="absolute left-0 right-0 bottom-0 px-3 pb-safe-3 slide-up">
+          <div className="rounded-3xl bg-card2 border border-accent/40 shadow-2xl shadow-black p-4">
+            <div className="flex items-center gap-3">
+              <div className="flex-1">
+                <div className="text-[13px] font-semibold text-accent flex items-center gap-1"><Timer size={14} /> 組間休息</div>
+                <div className="font-display text-5xl font-bold tabular-nums leading-none mt-1">{fmtClock(Math.ceil(restLeft))}</div>
+              </div>
+              <button className="h-14 px-5 rounded-2xl bg-accent text-black font-semibold flex items-center gap-1.5" onClick={() => update((a) => ({ ...a, rest: null }))}><SkipForward size={18} /> 跳過</button>
+            </div>
+            <div className="h-1.5 bg-line rounded-full mt-3 overflow-hidden">
+              <div className="h-full bg-accent rounded-full" style={{ width: `${Math.max(0, Math.min(100, (restLeft / rest.total) * 100))}%`, transition: 'width .25s linear' }} />
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-3">
+              <button className="btn btn-ghost h-12" onClick={() => adjRest(-15)}>−15 秒</button>
+              <button className="btn btn-ghost h-12" onClick={() => adjRest(15)}>+15 秒</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ExercisePicker open={picking} onClose={() => setPicking(false)}
+        onPick={(ids) => update((a) => ({ ...a, items: [...a.items, ...ids.map((id) => makeItem(id, 3, settings.defaultRest))] }))} />
+
+      {(() => {
+        const it = setMenu && active.items.find((x) => x.key === setMenu.key);
+        const s = it?.sets.find((x) => x.id === setMenu.setId);
+        if (!s) return null;
+        const idx = it.sets.indexOf(s);
+        const close = () => setSetMenu(null);
+        return (
+          <Sheet open onClose={close} full={false} title={`${exMap[it.exerciseId]?.name || '動作'} · ${s.isWarmup ? '熱身組' : `第 ${it.sets.slice(0, idx + 1).filter((x) => !x.isWarmup).length} 組`}`}>
+            <div className="lbl">組別</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button className={cx('btn', !s.isWarmup ? 'btn-primary' : 'btn-ghost')} onClick={() => updSet(it.key, s.id, { isWarmup: false })}>正式組</button>
+              <button className={cx('btn', s.isWarmup ? 'bg-amber-400 text-black' : 'btn-ghost')} onClick={() => updSet(it.key, s.id, { isWarmup: true, rpe: '' })}>W 熱身組</button>
+            </div>
+            <p className="text-[12px] text-muted mt-2">熱身組不計入訓練容量、PR 與進步曲線。</p>
+            {!s.isWarmup && (
+              <>
+                <div className="lbl mt-5">RPE 自覺強度 {s.rpe ? <span className="text-white">· {s.rpe}（{RPE_HINT[s.rpe]}）</span> : ''}</div>
+                <div className="grid grid-cols-5 gap-2">
+                  {RPE_VALUES.map((v) => (
+                    <button key={v} onClick={() => updSet(it.key, s.id, { rpe: String(v) })}
+                      className={cx('h-12 rounded-xl font-semibold tabular-nums border', String(v) === String(s.rpe) ? 'bg-white text-black border-white' : 'border-line bg-card')}>{v}</button>
+                  ))}
+                  <button className="h-12 rounded-xl border border-line bg-card text-muted text-[14px]" onClick={() => updSet(it.key, s.id, { rpe: '' })}>清除</button>
+                </div>
+                <p className="text-[12px] text-muted mt-2">10 = 力竭；9 = 還能做 1 下；8 = 還能做 2 下；7 = 還能做 3 下。</p>
+              </>
+            )}
+            <div className="grid grid-cols-2 gap-2 mt-5 pb-2">
+              <button className="btn btn-ghost text-red-400" disabled={it.sets.length <= 1} onClick={() => { updItem(it.key, (x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) })); close(); }}><Trash2 size={18} /> 刪除這組</button>
+              <button className="btn btn-primary" onClick={close}>完成</button>
+            </div>
+          </Sheet>
+        );
+      })()}
+
+      <Sheet open={!!itemMenu} onClose={() => setItemMenu(null)} title={exMap[itemMenu?.exerciseId]?.name || '動作'} full={false}>
+        <div className="space-y-2 pb-2">
+          <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i <= 0) return a; const it = [...a.items]; [it[i - 1], it[i]] = [it[i], it[i - 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronUp size={18} /> 往上移</button>
+          <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i < 0 || i >= a.items.length - 1) return a; const it = [...a.items]; [it[i + 1], it[i]] = [it[i], it[i + 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronDown size={18} /> 往下移</button>
+          <button className="btn btn-ghost w-full justify-start text-red-400" onClick={() => {
+            const k = itemMenu.key; setItemMenu(null);
+            if (timer?.key === k) setTimer(null);
+            update((a) => ({ ...a, items: a.items.filter((x) => x.key !== k) }));
+          }}><Trash2 size={18} /> 從這次訓練移除</button>
+        </div>
+      </Sheet>
+    </div>
+  );
+}
