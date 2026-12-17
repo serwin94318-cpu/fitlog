@@ -15,9 +15,10 @@ import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
   suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL,
-  setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats,
+  setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
+import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 
 // ---------- 建立一個進行中的訓練 ----------
 const newSet = () => ({ id: uid('s'), weight: '', reps: '', duration: '', completed: false });
@@ -63,6 +64,7 @@ export const logToWorkout = (log, settings) => {
     rest: null,
     backfill: { durationSeconds: log.durationSeconds || 0 },
     edit: { logId: log.id },
+    ...(log.sessionRpe ? { sessionRpe: log.sessionRpe } : {}),
     items: log.records.map((r) => ({
       key: uid('it'), exerciseId: r.exerciseId, restSeconds: settings.defaultRest, defaultDuration: r.sets.find((x) => x.duration)?.duration || null, targetReps: '',
       sets: r.sets.map((x) => ({
@@ -78,6 +80,7 @@ export function WorkoutTab() {
   const store = useStore();
   const { routines, exercises, logs, active, setActive, settings, deleteRoutine, hiit, setHiit } = store;
   const [hiitOpen, setHiitOpen] = useState(false);
+  const [sportOpen, setSportOpen] = useState(false);
   const exMap = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])), [exercises]);
   const autoPlay = async (r) => {
     unlockAudio();
@@ -133,7 +136,7 @@ export function WorkoutTab() {
     const from = ymd(mon);
     const ls = logs.filter((l) => l.date >= from);
     const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); return ymd(x); });
-    return { count: ls.length, secs: ls.reduce((a, l) => a + l.durationSeconds, 0), vol: ls.reduce((a, l) => a + logVolume(l), 0), days, has: new Set(ls.map((l) => l.date)) };
+    return { count: ls.length, secs: ls.reduce((a, l) => a + l.durationSeconds, 0), vol: ls.reduce((a, l) => a + logVolume(l), 0), days, has: new Set(ls.filter((l) => l.mode !== 'sport').map((l) => l.date)), sport: new Set(ls.filter((l) => l.mode === 'sport').map((l) => l.date)) };
   }, [logs]);
   const today = ymd();
   const hour = new Date().getHours();
@@ -190,8 +193,8 @@ export function WorkoutTab() {
             <div key={d} className="flex flex-col items-center gap-1.5">
               <span className={cx('text-[12px]', d === today ? 'text-white font-semibold' : 'text-muted')}>{'一二三四五六日'[i]}</span>
               <span className={cx('w-full aspect-square max-w-[40px] rounded-xl flex items-center justify-center border',
-                week.has.has(d) ? 'bg-accent border-accent text-black' : d === today ? 'border-white/60' : 'border-line bg-bg')}>
-                {week.has.has(d) && <Check size={16} strokeWidth={3} />}
+                week.has.has(d) ? 'bg-accent border-accent text-black' : week.sport.has(d) ? 'bg-blue border-blue text-white' : d === today ? 'border-white/60' : 'border-line bg-bg')}>
+                {week.has.has(d) ? <Check size={16} strokeWidth={3} /> : week.sport.has(d) && <SportIcon size={15} />}
               </span>
             </div>
           ))}
@@ -206,14 +209,19 @@ export function WorkoutTab() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mt-4">
-        <button onClick={() => start(null)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1">
+      <LoadCard logs={logs} compact />
+      <div className="grid grid-cols-3 gap-2 mt-4">
+        <button onClick={() => start(null)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1 px-1">
           <Zap size={20} className="text-blue" /> 空白訓練
         </button>
-        <button onClick={() => setHiitOpen(true)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1">
-          <Repeat size={20} className="text-accent" /> HIIT 計時器
+        <button onClick={() => setHiitOpen(true)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1 px-1">
+          <Repeat size={20} className="text-accent" /> HIIT
+        </button>
+        <button id="sport-open" onClick={() => setSportOpen(true)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1 px-1">
+          <SportIcon size={20} className="text-sky-400" /> 記錄羽球
         </button>
       </div>
+      {sportOpen && <SportSheet onClose={() => setSportOpen(false)} />}
       <button onClick={() => setBfOpen(true)} className="w-full h-12 mt-2 rounded-2xl text-muted text-[14px] flex items-center justify-center gap-2 active:bg-card">
         <CalendarPlus size={18} /> 補登過去的訓練
       </button>
@@ -592,6 +600,7 @@ export function ActiveWorkout() {
       id: uid('log'), date: ymd(new Date(active.startedAt)), startedAt: active.startedAt,
       routineName: active.routineName, durationSeconds: Math.round(elapsed), records,
       ...(active.readiness ? { readiness: active.readiness } : {}),
+      sessionRpe: active.sessionRpe || undefined,
     };
     if (active.edit) {
       const upd = { ...editing, ...log, id: editing.id };
@@ -779,6 +788,16 @@ export function ActiveWorkout() {
 
         {!active.items.length && <Empty icon={Dumbbell} title="這是空白訓練" text="加入動作開始記錄吧。" />}
         <button className="btn btn-ghost w-full h-14 mt-1 text-accent" onClick={() => setPicking(true)}><Plus size={20} /> 加入動作</button>
+        <div id="session-rpe" className="card p-3 mt-3">
+          <div className="text-[14px] font-medium">這次整體有多累？<span className="text-muted font-normal">（選填，用來算訓練負荷）</span></div>
+          <div className="grid grid-cols-10 gap-1 mt-2">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <button key={n} id={`srpe-${n}`} onClick={() => update((a) => ({ ...a, sessionRpe: a.sessionRpe === n ? null : n }))}
+                className={cx('h-10 rounded-lg text-[14px] font-semibold tabular-nums border', active.sessionRpe === n ? 'bg-blue text-white border-blue' : 'border-line bg-bg')}>{n}</button>
+            ))}
+          </div>
+          <div className="text-[12px] text-muted mt-1.5">{active.sessionRpe ? `${active.sessionRpe}：${SRPE_HINT[active.sessionRpe]}` : '1 非常輕鬆、5 吃力、10 極限；沒選就用各組 RPE 平均'}</div>
+        </div>
         <button className="btn btn-primary w-full h-14 mt-3 text-[17px]" onClick={finish}><CalendarCheck size={20} /> {active.edit ? '儲存修改' : '完成訓練'}</button>
         <button className="btn w-full h-12 mt-3 text-red-400" onClick={discard}><X size={18} /> {active.edit ? '放棄修改' : '放棄這次訓練'}</button>
       </div>

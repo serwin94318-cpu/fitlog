@@ -4,7 +4,7 @@ import { useStore, DEFAULT_AI } from './store.jsx';
 import { Sheet, Chip, Segmented, useDialog, Empty } from './ui.jsx';
 import {
   ymd, round1, toUnit, fmtW, fmtSec, fmtDur, logVolume, e1rm, suggestNext, sugLabel, exStep, exEquip, EQUIPMENT, SIDE_LABEL,
-  readinessScore,
+  readinessScore, isSport, logLoad, logRpe, loadStats, LOAD_TEXT,
 } from './lib.js';
 
 const DAY = 86400000;
@@ -59,19 +59,21 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   // ---- 基本資料 ----
   L.push('', '== 基本資料 ==',
     `期間：${ymd(new Date(from))} ～ ${ymd(new Date(now))}（最近 ${opt.weeks} 週），第一筆在 ${ymd(new Date(logs[0].startedAt))}`,
-    `訓練 ${logs.length} 次，共 ${fmtDur(logs.reduce((a, l) => a + (l.durationSeconds || 0), 0))}`,
+    `訓練 ${logs.length} 次（其中羽球 ${logs.filter(isSport).length} 次），共 ${fmtDur(logs.reduce((a, l) => a + (l.durationSeconds || 0), 0))}`,
+    '訓練負荷 = 分鐘 × 整體強度（session RPE，1～10）。重訓沒填整體強度時用各組 RPE 平均，都沒有就以 6 估計。',
     `重量單位：${unit}。「60×8」是 60 ${unit} 做 8 下，「@8」是 RPE 8（10 = 力竭）。熱身組已省略；「D」是遞減組（做完一組立刻減重繼續做），「F」是做到力竭的組。`,
     '標「單側」的動作，記的是單邊的重量與次數；沒標左右的組代表兩邊各做一次，訓練量算兩次。',
     'App 的加重規則：課表有目標次數範圍時，每組都做到上限且 RPE 沒到 9.5 就加重；沒有範圍時要每組 RPE 都在 8 以下才加重；其餘維持重量、多做一下。');
 
   // ---- 訓練日期 ----
   L.push('', '== 每次訓練 ==');
-  logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分${l.readiness ? `，訓練前狀態 ${readinessScore(l.readiness)}/15（睡眠 ${l.readiness.sleep}、精神 ${l.readiness.energy}、痠痛 ${l.readiness.soreness}；5 分最好）` : ''}`));
+  logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分${isSport(l) ? `，強度 ${l.sport?.rpe}${l.sport?.note ? `，${l.sport.note}` : ''}` : logRpe(l) ? `，整體強度 ${logRpe(l)}` : ''}，負荷 ${logLoad(l).load}${l.readiness ? `，訓練前狀態 ${readinessScore(l.readiness)}/15（睡眠 ${l.readiness.sleep}、精神 ${l.readiness.energy}、痠痛 ${l.readiness.soreness}；5 分最好）` : ''}`));
 
   // ---- 每週概況 ----
   const weeks = new Map();
   logs.forEach((l) => {
-    const k = monday(l.startedAt), w = weeks.get(k) || { n: 0, min: 0, sets: 0, vol: 0 };
+    const k = monday(l.startedAt), w = weeks.get(k) || { n: 0, min: 0, sets: 0, vol: 0, load: 0, sload: 0 };
+    const x = logLoad(l); w.load += x.load; if (x.sport) w.sload += x.load;
     w.n += 1; w.min += (l.durationSeconds || 0) / 60; w.vol += logVolume(l);
     w.sets += l.records.reduce((a, r) => a + (isTime(r) ? 0 : work(r).length), 0);
     weeks.set(k, w);
@@ -79,8 +81,10 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   L.push('', '== 每週概況（週一開始；組數只算重量訓練的正式組）==');
   for (const t = new Date(monday(from)); t.getTime() <= monday(now); t.setDate(t.getDate() + 7)) {
     const w = weeks.get(t.getTime());
-    L.push(`${md(t.getTime())} 那週：${w ? `${w.n} 次、${Math.round(w.min)} 分、${w.sets} 組、訓練量 ${Math.round(toUnit(w.vol, unit)).toLocaleString()} ${unit}` : '沒有訓練'}`);
+    L.push(`${md(t.getTime())} 那週：${w ? `${w.n} 次、${Math.round(w.min)} 分、${w.sets} 組、訓練量 ${Math.round(toUnit(w.vol, unit)).toLocaleString()} ${unit}、負荷 ${w.load}（重訓 ${w.load - w.sload}、羽球 ${w.sload}）` : '沒有訓練'}`);
   }
+  const ls = loadStats(d.logs, now);
+  if (ls.ratio != null) L.push(`最近 7 天負荷 ${ls.acute}，前 4 週平均每週 ${Math.round(ls.chronic)}，比值 ${round1(ls.ratio)}（App 判斷：${LOAD_TEXT[ls.level].title}）`);
 
   // ---- 各部位組數 ----
   const mus = {};

@@ -256,6 +256,7 @@ const mondayYmd = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setD
 // 以「訓練天數」計算（同一天練兩次算一天）
 export function weekGoalStats(logs, goal, now = Date.now()) {
   const days = new Map(); // 週一 → Set(日期)
+  logs = logs.filter((l) => l.mode !== 'sport'); // 每週目標只算重訓
   logs.forEach((l) => { const k = mondayYmd(l.startedAt); if (!days.has(k)) days.set(k, new Set()); days.get(k).add(l.date); });
   const n = (k) => days.get(k)?.size || 0;
   const cur = mondayYmd(now);
@@ -277,3 +278,48 @@ export function weekGoalStats(logs, goal, now = Date.now()) {
   }
   return { thisWeek, goal, met, streak, best: Math.max(best, streak) };
 }
+
+// ---------- 羽球練習與訓練負荷（session RPE × 分鐘）----------
+export const SPORT_TYPES = [
+  { value: 'practice', label: '練球' }, { value: 'match', label: '比賽' },
+  { value: 'fitness', label: '體能／步法' }, { value: 'other', label: '其他' },
+];
+export const SRPE_HINT = { 1: '非常輕鬆', 2: '輕鬆', 3: '中等', 4: '有點吃力', 5: '吃力', 6: '吃力', 7: '很吃力', 8: '很吃力', 9: '接近極限', 10: '極限' };
+export const isSport = (l) => l.mode === 'sport';
+// 一次訓練的整體強度：羽球用填的；重訓優先用「整體強度」，沒填就用各組 RPE 平均
+export function logRpe(l) {
+  if (isSport(l)) return l.sport?.rpe ?? null;
+  if (l.sessionRpe) return l.sessionRpe;
+  const r = l.records.filter((x) => x.trackingType !== 'time').flatMap((x) => x.sets.filter((s) => !s.isWarmup).map(setRpe)).filter(Boolean);
+  return r.length ? Math.round((r.reduce((a, b) => a + b, 0) / r.length) * 10) / 10 : null;
+}
+// 負荷 = 分鐘 × 整體強度；沒有任何強度資料時用 6 估計
+export function logLoad(l) {
+  const rpe = logRpe(l);
+  return { load: Math.round(((l.durationSeconds || 0) / 60) * (rpe ?? 6)), rpe: rpe ?? 6, est: rpe == null, sport: isSport(l) };
+}
+// 最近 7 天（急性）對比最近 28 天的每週平均（慢性）
+export function loadStats(logs, now = Date.now()) {
+  const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+  const DAYMS = 86400000, aFrom = d0.getTime() - 6 * DAYMS, cFrom = d0.getTime() - 27 * DAYMS;
+  let acute = 0, acuteSport = 0, chronicSum = 0, est = false;
+  logs.forEach((l) => {
+    if (l.startedAt > now || l.startedAt < cFrom) return;
+    const x = logLoad(l);
+    chronicSum += x.load; if (x.est) est = true;
+    if (l.startedAt >= aFrom) { acute += x.load; if (x.sport) acuteSport += x.load; }
+  });
+  const chronic = chronicSum / 4;
+  const first = logs.length ? Math.min(...logs.map((l) => l.startedAt)) : null;
+  const enough = first != null && first <= d0.getTime() - 21 * DAYMS;
+  const ratio = enough && chronic > 0 ? acute / chronic : null;
+  let level = null;
+  if (ratio != null) level = ratio > 1.5 ? 'high' : ratio > 1.3 ? 'raised' : ratio < 0.8 ? 'low' : 'ok';
+  return { acute, acuteSport, acuteGym: acute - acuteSport, chronic, ratio, level, enough, est };
+}
+export const LOAD_TEXT = {
+  high: { title: '負荷暴增', text: '這 7 天的負荷比前 4 週平均高出 50% 以上，受傷風險會明顯上升。這週減少練球或重訓的量，安排休息日。' },
+  raised: { title: '負荷偏高', text: '比平常高 30% 以上，注意睡眠和恢復；有痠痛或疲勞就減量。' },
+  ok: { title: '負荷適中', text: '跟前 4 週的平均差不多，維持這個節奏。' },
+  low: { title: '負荷偏低', text: '比平常少很多。如果是刻意休息或減量週沒問題；恢復訓練時慢慢加回去，不要一次補回來。' },
+};

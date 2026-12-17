@@ -5,7 +5,8 @@ import { useDialog, cx, Empty } from './ui.jsx';
 import { ChartCard } from './charts.jsx';
 import { BackfillSetup } from './backfill.jsx';
 import { logToWorkout } from './workout.jsx';
-import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore } from './lib.js';
+import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
+import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore, isSport, logLoad, SRPE_HINT } from './lib.js';
 
 export function HistoryTab() {
   const { logs, settings, deleteLog, active, setActive } = useStore();
@@ -15,6 +16,7 @@ export function HistoryTab() {
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState(today);
   const [bfOpen, setBfOpen] = useState(false);
+  const [sport, setSport] = useState(null); // null | { log? }
 
   const byDate = useMemo(() => {
     const m = {};
@@ -86,18 +88,30 @@ export function HistoryTab() {
                     <div className="text-[13px] text-muted mt-0.5">{hm(l.startedAt)} 開始{l.readiness ? ` · 狀態 ${readinessScore(l.readiness)}/15` : ''}</div>
                   </div>
                   <button className="icon-btn text-muted" aria-label="編輯紀錄" onClick={async () => {
-                    if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並編輯這筆紀錄嗎？`, danger: true, okText: '放棄並編輯' }))) return;
+                    if (!isSport(l) && active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並編輯這筆紀錄嗎？`, danger: true, okText: '放棄並編輯' }))) return;
+                    if (isSport(l)) return setSport({ log: l });
                     setActive(logToWorkout(l, settings));
                   }}><Pencil size={19} /></button>
                   <button className="icon-btn text-muted -mr-2" aria-label="刪除紀錄" onClick={async () => {
                     if (await confirm({ title: '刪除這筆訓練紀錄？', message: '刪除後無法復原。', danger: true, okText: '刪除' })) { deleteLog(l.id); notify('已刪除紀錄'); }
                   }}><Trash2 size={19} /></button>
                 </div>
+                {isSport(l) ? (
+                  <>
+                    <div className="grid grid-cols-3 border-y border-line text-center">
+                      <Mini icon={Clock} v={fmtDur(l.durationSeconds)} />
+                      <Mini icon={SportIcon} v={`強度 ${l.sport?.rpe ?? '—'}`} />
+                      <Mini icon={Layers} v={`負荷 ${logLoad(l).load}`} />
+                    </div>
+                    {l.sport?.note && <div className="p-4 pt-3 text-[14px] text-neutral-300">{l.sport.note}</div>}
+                  </>
+                ) : (
                 <div className="grid grid-cols-3 border-y border-line text-center">
                   <Mini icon={Clock} v={fmtDur(l.durationSeconds)} />
                   <Mini icon={Layers} v={`${sets} 組`} />
                   <Mini icon={Dumbbell} v={vol ? `${Math.round(toUnit(vol, unit)).toLocaleString()} ${unit}` : '—'} />
                 </div>
+                )}
                 <div className="p-4 pt-3 space-y-3">
                   {l.records.map((r, i) => (
                     <div key={i}>
@@ -125,8 +139,14 @@ export function HistoryTab() {
         <CalendarPlus size={18} /> 補登 {parseYmd(sel).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} 的訓練
       </button>
       <BackfillSetup open={bfOpen} onClose={() => setBfOpen(false)} initialDate={sel} />
+      <button id="sport-add-day" onClick={() => setSport({})} disabled={sel > today}
+        className="w-full h-12 mt-2 rounded-2xl border border-dashed border-line2 text-muted text-[14px] flex items-center justify-center gap-2">
+        <SportIcon size={18} /> 記錄 {parseYmd(sel).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} 的羽球
+      </button>
+      {sport && <SportSheet log={sport.log} initialDate={sel} onClose={() => setSport(null)} />}
 
-      {logs.length > 0 && <div className="mt-6"><WeeklyTrend logs={logs} unit={unit} /></div>}
+      {logs.length > 0 && <div className="mt-6"><LoadCard logs={logs} /></div>}
+      {logs.length > 0 && <div className="mt-3"><WeeklyTrend logs={logs} unit={unit} /></div>}
     </div>
   );
 }
@@ -137,18 +157,20 @@ function WeeklyTrend({ logs, unit }) {
     const m = new Map();
     logs.forEach((l) => {
       const k = mon(l.startedAt).getTime();
-      const w = m.get(k) || { vol: 0, min: 0, n: 0 };
-      w.vol += logVolume(l); w.min += l.durationSeconds / 60; w.n += 1;
+      const w = m.get(k) || { vol: 0, min: 0, n: 0, load: 0, sload: 0 };
+      const x = logLoad(l);
+      w.vol += logVolume(l); w.min += l.durationSeconds / 60; w.n += 1; w.load += x.load; if (x.sport) w.sload += x.load;
       m.set(k, w);
     });
     const out = [];
     const start = mon(Math.min(...logs.map((l) => l.startedAt)));
     for (let d = start, end = mon(Date.now()); d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)) {
-      out.push({ x: d.getTime(), ...(m.get(d.getTime()) || { vol: 0, min: 0, n: 0 }) });
+      out.push({ x: d.getTime(), ...(m.get(d.getTime()) || { vol: 0, min: 0, n: 0, load: 0, sload: 0 }) });
     }
     return out;
   }, [logs]);
   const metrics = [
+    { id: 'load', label: '每週負荷', lastLabel: '本週', noDelta: true, fmt: (v) => `${Math.round(v).toLocaleString()}`, data: weeks.map((w) => ({ x: w.x, y: w.load, sub: `重訓 ${Math.round(w.load - w.sload)} · 羽球 ${Math.round(w.sload)}` })) },
     { id: 'vol', label: '每週訓練容量', lastLabel: '本週', noDelta: true, fmt: (v, full) => `${Math.round(toUnit(v, unit)).toLocaleString()}${full ? ` ${unit}` : ''}`, data: weeks.map((w) => ({ x: w.x, y: w.vol, sub: `${w.n} 次訓練` })) },
     { id: 'min', label: '每週訓練分鐘', lastLabel: '本週', noDelta: true, fmt: (v, full) => `${Math.round(v)}${full ? ' 分' : ''}`, data: weeks.map((w) => ({ x: w.x, y: w.min, sub: `${w.n} 次訓練` })) },
     { id: 'n', label: '每週次數', lastLabel: '本週', noDelta: true, fmt: (v, full) => `${Math.round(v)}${full ? ' 次' : ''}`, data: weeks.map((w) => ({ x: w.x, y: w.n })) },

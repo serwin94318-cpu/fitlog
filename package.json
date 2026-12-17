@@ -1,12 +1,11 @@
 {
-  "name": "fitness-app",
+  "name": "fitlog",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "FitLog 健身紀錄：個人健身與羽球訓練紀錄 PWA",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "node dev.js",
+    "build": "node build.js"
   },
-  "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -15,5 +14,9 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tailwindcss": "^3.4.17"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
   }
 }

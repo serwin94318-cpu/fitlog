@@ -17,6 +17,7 @@
 - 訓練前狀態檢查：睡眠、精神、痠痛各 1～5 分，狀態差時建議減量（可一鍵少 1 組、建議重量 −10%）
 - 每週目標與連續達標週數（以訓練天數計算，可在設定調整）
 - 組別標記：W 熱身組、D 遞減組、F 力竭組
+- 記錄羽球練習：時間、類型、整體強度；訓練負荷（分鐘 × 強度）與最近 7 天 vs 前 4 週的比較，負荷暴增時提醒
 - HIIT／循環計時器、計時課表自動循環
 - 歷史月曆、PR 追蹤、最大重量 / 預估 1RM / 訓練容量折線圖、體重變化圖
 - 補登過去的訓練（選日期、時間、總時長）
@@ -41,8 +42,12 @@
 
 
 ## 開發
+在電腦上用 VS Code 開發的完整步驟，請看 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
 ```bash
-npm install
-node build.js   # 產生 index.html（單檔）與 docs/（GitHub Pages 網站）
+npm ci
+npm run dev     # 開發伺服器 http://localhost:5173，存檔自動更新
+npm run build   # 正式建置，更新 docs/（GitHub Pages 網站）
 ```
+
 原始碼在 `src/`（React + Tailwind + Lucide），`build.js` 會用 esbuild 與 Tailwind 打包成單一 HTML，並在 `docs/` 放 manifest、圖示與 service worker。

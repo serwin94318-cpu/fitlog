@@ -3,7 +3,8 @@
 個人健身紀錄 PWA（React 18 + Tailwind + lucide-react），資料只存在瀏覽器 localStorage。介面文字使用繁體中文（台灣）。
 
 ## 建置與部署
-- `npm ci` 後執行 `node build.js`：產生單檔 `index.html`，並輸出 GitHub Pages 網站到 `docs/`。
+- `npm ci` 後執行 `npm run build`（= `node build.js`）：產生單檔 `index.html`，並輸出 GitHub Pages 網站到 `docs/`。
+- `npm run dev`：開發伺服器（dev.js）http://localhost:5173，監看 src/ 自動重建與重新整理；開發模式不會改動 docs/。
 - GitHub Pages 從 `main` 分支的 `/docs` 提供網站：https://serwin94318-cpu.github.io/fitlog/
 - 改完原始碼一定要重新執行 `node build.js`，並把 `src/` 與 `docs/` 一起 commit、push 到 `main`，網站才會更新。
 
@@ -11,6 +12,7 @@
 - `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 8 版）、所有存取資料的 action
 - `lib.js`：工具函式，包含加重建議 suggestNext、自動熱身 warmupSets、單側訓練量 setVolume、組別 SET_KINDS（熱身 isWarmup、遞減/力竭 kind）、每週目標 weekGoalStats
 - `backup.js`：備份匯出、備份提醒、持久保存、iCloud 備份（runICloudBackup，透過捷徑）
+- `sport.jsx`：記錄羽球（log.mode = 'sport'）與訓練負荷卡片；負荷計算在 lib.js 的 logLoad / loadStats
 - `readiness.jsx`：訓練前狀態檢查畫面（分數與建議在 lib.js 的 readinessAdvice）
 - `ai.jsx`：把紀錄整理成給 AI 分析的文字（buildAiPrompt）與「請 AI 分析」畫面
 - `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
