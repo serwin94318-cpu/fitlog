@@ -1,0 +1,18 @@
+# FitLog 開發說明
+
+個人健身紀錄 PWA（React 18 + Tailwind + lucide-react），資料只存在瀏覽器 localStorage。介面文字使用繁體中文（台灣）。
+
+## 建置與部署
+- `npm ci` 後執行 `node build.js`：產生單檔 `index.html`，並輸出 GitHub Pages 網站到 `docs/`。
+- GitHub Pages 從 `main` 分支的 `/docs` 提供網站：https://serwin94318-cpu.github.io/fitlog/
+- 改完原始碼一定要重新執行 `node build.js`，並把 `src/` 與 `docs/` 一起 commit、push 到 `main`，網站才會更新。
+
+## 程式結構（src/）
+- `store.jsx`：預設動作與課表、資料版本與 migrate()、所有存取資料的 action
+- `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
+- `history.jsx`、`exercises.jsx`、`settings.jsx`、`hiit.jsx`、`charts.jsx`、`backfill.jsx`、`ui.jsx`、`lib.js`
+
+## 注意
+- 重量一律以 kg 儲存，顯示時再換算單位。
+- 修改資料結構時要提高 `DATA_VERSION` 並在 `migrate()` 中處理舊資料，不能讓使用者手機上的紀錄遺失。
+- 不要覆蓋使用者自己的課表與動作。
