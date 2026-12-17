@@ -34,13 +34,22 @@ export const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
+// 組別：W 熱身組、D 遞減組、F 力竭組（沒有標記就是一般正式組）
+export const SET_KINDS = { drop: { letter: 'D', label: '遞減組', color: 'text-sky-400' }, failure: { letter: 'F', label: '力竭組', color: 'text-red-400' } };
+export const setLetter = (s) => (s.isWarmup ? 'W' : SET_KINDS[s.kind]?.letter || null);
+export const setLetterColor = (s) => (s.isWarmup ? 'text-amber-400' : SET_KINDS[s.kind]?.color || '');
+// 對照上次的組時用：熱身對熱身、遞減對遞減，其他（含力竭）對一般組
+export const setGroup = (s) => (s.isWarmup ? 'w' : s.kind === 'drop' ? 'd' : 'n');
+// 力竭組沒填 RPE 時視為 10
+export const setRpe = (s) => s.rpe || (s.kind === 'failure' ? 10 : null);
+
 // 一組的文字摘要
 export const setText = (s, type, unit, { rpe = true } = {}) => {
   let t;
   if (type === 'time') t = fmtSec(s.duration || 0);
   else if (s.weight) t = `${fmtW(s.weight, unit)}${unit} × ${s.reps ?? 0}`;
   else t = `${s.reps ?? 0} 下`;
-  return `${s.isWarmup ? 'W ' : ''}${SIDE_LABEL[s.side] ? `${SIDE_LABEL[s.side]} ` : ''}${t}${rpe && s.rpe ? ` @${s.rpe}` : ''}`;
+  return `${setLetter(s) ? `${setLetter(s)} ` : ''}${SIDE_LABEL[s.side] ? `${SIDE_LABEL[s.side]} ` : ''}${t}${rpe && s.rpe ? ` @${s.rpe}` : ''}`;
 };
 export const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 export const RPE_HINT = { 6: '還能做 4 下以上', 6.5: '還能做 3~4 下', 7: '還能做 3 下', 7.5: '還能做 2~3 下', 8: '還能做 2 下', 8.5: '還能做 1~2 下', 9: '還能做 1 下', 9.5: '也許還能 1 下', 10: '力竭，一下都不行' };
@@ -55,7 +64,7 @@ export const logVolume = (log) => log.records.reduce((t, r) => t + recordVolume(
 export const setNumbers = (sets) => {
   let n = 0, open = null;
   return sets.map((s) => {
-    if (s.isWarmup) return null;
+    if (s.isWarmup || s.kind === 'drop') return null;
     if (s.side && open && open !== s.side) { open = null; return n; }
     n += 1; open = s.side || null;
     return n;
@@ -90,12 +99,12 @@ export const parseRepRange = (t = '') => {
 // 依上次的正式組（只看最重的那幾組）與目標次數範圍，決定這次加重、加次數或維持
 export function suggestNext(record, targetText, step) {
   if (!record || record.trackingType === 'time') return null;
-  const sets = record.sets.filter((s) => !s.isWarmup && (s.reps || 0) > 0);
+  const sets = record.sets.filter((s) => !s.isWarmup && s.kind !== 'drop' && (s.reps || 0) > 0);
   if (!sets.length) return null;
   const W = Math.max(0, ...sets.map((s) => s.weight || 0));
   const top = sets.filter((s) => (s.weight || 0) === W);
   const range = parseRepRange(targetText);
-  const rpes = top.map((s) => s.rpe).filter(Boolean);
+  const rpes = top.map(setRpe).filter(Boolean);
   const maxRpe = rpes.length ? Math.max(...rpes) : null;
   const minReps = Math.min(...top.map((s) => s.reps));
   const hard = maxRpe != null && maxRpe >= 9.5;
@@ -121,7 +130,7 @@ export const sugLabel = (sug, unit) => {
 };
 // 依建議算出某一組要填的重量與次數（p 是上次對應的那一組）；比較輕的下降組維持上次
 export function suggestSet(sug, p) {
-  if (!sug || !p || p.isWarmup || (p.weight || 0) !== sug.W) return null;
+  if (!sug || !p || p.isWarmup || p.kind === 'drop' || (p.weight || 0) !== sug.W) return null;
   if (sug.kind === 'up') return { weight: sug.newW, reps: sug.lo ?? p.reps };
   if (sug.kind === 'reps') return { weight: sug.W, reps: sug.hi && sug.W > 0 ? Math.min((p.reps || 0) + 1, sug.hi) : (p.reps || 0) + 1 };
   return { weight: sug.W, reps: sug.lo && (p.reps || 0) < sug.lo ? sug.lo : p.reps };
@@ -226,4 +235,45 @@ export function bestByExercise(logs) {
     b.dur = Math.max(b.dur, s.duration || 0);
   })));
   return m;
+}
+
+// ---------- 訓練前狀態檢查 ----------
+export const READINESS_ITEMS = [
+  { id: 'sleep', label: '睡眠', lo: '很差', hi: '很好' },
+  { id: 'energy', label: '精神體力', lo: '很累', hi: '充沛' },
+  { id: 'soreness', label: '肌肉痠痛', lo: '很痠', hi: '不痠' },
+];
+export const readinessScore = (r) => READINESS_ITEMS.reduce((a, x) => a + (r?.[x.id] || 0), 0);
+export function readinessAdvice(r) {
+  const sc = readinessScore(r), anyOne = READINESS_ITEMS.some((x) => r?.[x.id] === 1);
+  if (sc <= 7 || anyOne) return { level: 'low', title: '狀態偏差', text: '建議今天減量：每個動作少 1 組、重量降約 10%，或改做伸展、輕鬆有氧。哪裡痛（不只是痠）就先別練那個部位；持續痛請找醫師或物理治療師。' };
+  if (sc <= 10) return { level: 'mid', title: '狀態普通', text: '照計畫練，但每組留 1～2 下餘力（RPE 8 以下），不要追求破 PR。' };
+  return { level: 'high', title: '狀態不錯', text: '照計畫練，可以試著加重或多做幾下。' };
+}
+
+// ---------- 每週目標與連續週數 ----------
+const mondayYmd = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); };
+// 以「訓練天數」計算（同一天練兩次算一天）
+export function weekGoalStats(logs, goal, now = Date.now()) {
+  const days = new Map(); // 週一 → Set(日期)
+  logs.forEach((l) => { const k = mondayYmd(l.startedAt); if (!days.has(k)) days.set(k, new Set()); days.get(k).add(l.date); });
+  const n = (k) => days.get(k)?.size || 0;
+  const cur = mondayYmd(now);
+  const prevWeek = (k) => { const d = parseYmd(k); d.setDate(d.getDate() - 7); return ymd(d); };
+  const thisWeek = n(cur);
+  if (!goal) return { thisWeek, goal: 0, met: false, streak: 0, best: 0 };
+  const met = thisWeek >= goal;
+  let streak = 0;
+  for (let k = prevWeek(cur); n(k) >= goal; k = prevWeek(k)) streak++;
+  if (met) streak++;
+  let best = 0;
+  if (logs.length) {
+    const first = mondayYmd(Math.min(...logs.map((l) => l.startedAt)));
+    let run = 0;
+    for (let d = parseYmd(first); ymd(d) <= cur; d.setDate(d.getDate() + 7)) {
+      const k = ymd(d);
+      if (n(k) >= goal) { run++; best = Math.max(best, run); } else if (k !== cur) run = 0;
+    }
+  }
+  return { thisWeek, goal, met, streak, best: Math.max(best, streak) };
 }

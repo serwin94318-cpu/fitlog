@@ -4,6 +4,7 @@ import { useStore, DEFAULT_AI } from './store.jsx';
 import { Sheet, Chip, Segmented, useDialog, Empty } from './ui.jsx';
 import {
   ymd, round1, toUnit, fmtW, fmtSec, fmtDur, logVolume, e1rm, suggestNext, sugLabel, exStep, exEquip, EQUIPMENT, SIDE_LABEL,
+  readinessScore,
 } from './lib.js';
 
 const DAY = 86400000;
@@ -59,13 +60,13 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   L.push('', '== 基本資料 ==',
     `期間：${ymd(new Date(from))} ～ ${ymd(new Date(now))}（最近 ${opt.weeks} 週），第一筆在 ${ymd(new Date(logs[0].startedAt))}`,
     `訓練 ${logs.length} 次，共 ${fmtDur(logs.reduce((a, l) => a + (l.durationSeconds || 0), 0))}`,
-    `重量單位：${unit}。「60×8」是 60 ${unit} 做 8 下，「@8」是 RPE 8（10 = 力竭）。熱身組已省略。`,
+    `重量單位：${unit}。「60×8」是 60 ${unit} 做 8 下，「@8」是 RPE 8（10 = 力竭）。熱身組已省略；「D」是遞減組（做完一組立刻減重繼續做），「F」是做到力竭的組。`,
     '標「單側」的動作，記的是單邊的重量與次數；沒標左右的組代表兩邊各做一次，訓練量算兩次。',
     'App 的加重規則：課表有目標次數範圍時，每組都做到上限且 RPE 沒到 9.5 就加重；沒有範圍時要每組 RPE 都在 8 以下才加重；其餘維持重量、多做一下。');
 
   // ---- 訓練日期 ----
   L.push('', '== 每次訓練 ==');
-  logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分`));
+  logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分${l.readiness ? `，訓練前狀態 ${readinessScore(l.readiness)}/15（睡眠 ${l.readiness.sleep}、精神 ${l.readiness.energy}、痠痛 ${l.readiness.soreness}；5 分最好）` : ''}`));
 
   // ---- 每週概況 ----
   const weeks = new Map();

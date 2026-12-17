@@ -5,7 +5,7 @@ import { useDialog, cx, Empty } from './ui.jsx';
 import { ChartCard } from './charts.jsx';
 import { BackfillSetup } from './backfill.jsx';
 import { logToWorkout } from './workout.jsx';
-import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit } from './lib.js';
+import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore } from './lib.js';
 
 export function HistoryTab() {
   const { logs, settings, deleteLog, active, setActive } = useStore();
@@ -83,7 +83,7 @@ export function HistoryTab() {
                 <div className="p-4 pb-3 flex items-start gap-2">
                   <div className="flex-1 min-w-0">
                     <h3 className="text-lg font-semibold truncate">{l.routineName}</h3>
-                    <div className="text-[13px] text-muted mt-0.5">{hm(l.startedAt)} 開始</div>
+                    <div className="text-[13px] text-muted mt-0.5">{hm(l.startedAt)} 開始{l.readiness ? ` · 狀態 ${readinessScore(l.readiness)}/15` : ''}</div>
                   </div>
                   <button className="icon-btn text-muted" aria-label="編輯紀錄" onClick={async () => {
                     if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並編輯這筆紀錄嗎？`, danger: true, okText: '放棄並編輯' }))) return;
@@ -105,7 +105,7 @@ export function HistoryTab() {
                       <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
                         {r.sets.map((s, k) => (
                           <span key={k} className="text-[13px] tabular-nums whitespace-nowrap overflow-hidden text-ellipsis bg-bg border border-line rounded-lg px-2 py-1.5">
-                            <span className={cx('mr-1', s.isWarmup ? 'text-amber-400 font-semibold' : 'text-muted')}>{s.isWarmup ? 'W' : s.setNumber}</span>{setText({ ...s, isWarmup: false }, r.trackingType, unit)}
+                            <span className={cx('mr-1', setLetter(s) ? `${setLetterColor(s)} font-semibold` : 'text-muted')}>{setLetter(s) || s.setNumber}</span>{setText({ ...s, isWarmup: false, kind: undefined }, r.trackingType, unit)}
                           </span>
                         ))}
                       </div>

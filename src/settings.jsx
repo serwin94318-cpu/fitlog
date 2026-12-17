@@ -164,6 +164,11 @@ export function SettingsTab() {
             <div><div className="text-[16px]">空槓重量</div><div className="text-[13px] text-muted">自動熱身組的第一組（槓鈴動作）</div></div>
             <Stepper value={settings.barWeight ?? 20} step={2.5} min={5} max={25} fmt={(v) => `${v} kg`} onChange={(v) => setSettings({ barWeight: v })} label="空槓重量" />
           </div>
+          <div className="flex items-center justify-between py-4 border-b border-line">
+            <div><div className="text-[16px]">每週目標</div><div className="text-[13px] text-muted">每週要練幾天；設 0 關閉</div></div>
+            <Stepper value={settings.weeklyGoal ?? 2} step={1} min={0} max={7} fmt={(v) => (v ? `${v} 天` : '關閉')} onChange={(v) => setSettings({ weeklyGoal: v })} label="每週目標" />
+          </div>
+          <Toggle checked={settings.askReadiness !== false} onChange={(v) => setSettings({ askReadiness: v })} label="開始訓練前檢查狀態" hint="睡眠、精神、痠痛各 1～5 分，狀態差時建議減量" />
           <Toggle checked={settings.askRpe} onChange={(v) => setSettings({ askRpe: v })} label="完成一組後詢問 RPE" hint="自覺強度 6~10，可略過；也能點組號再補" />
           <Toggle checked={settings.sound} onChange={(v) => setSettings({ sound: v })} label="提示音效" hint="休息結束與計時結束時響鈴" />
           <Toggle checked={settings.vibrate} onChange={(v) => setSettings({ vibrate: v })} label="震動" hint="iPhone Safari 不支援網頁震動" />
