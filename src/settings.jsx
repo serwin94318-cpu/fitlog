@@ -210,9 +210,9 @@ export function SettingsTab() {
           </summary>
           <ol className="px-4 pb-4 pl-9 list-decimal space-y-2 text-[14px] text-neutral-300 leading-relaxed">
             <li>打開「捷徑」App → 右上角 <b className="text-white">＋</b>，名稱取為 <b className="text-white">{icloud.shortcut || 'FitLog 備份'}</b>。</li>
-            <li>加入動作「<b className="text-white">設定名稱</b>」：要命名的項目選「<b className="text-white">捷徑輸入</b>」，名稱輸入 <code className="text-accent">fitlog-backup.json</code>。</li>
-            <li>加入動作「<b className="text-white">儲存檔案</b>」：檔案選上一步的「<b className="text-white">已重新命名的項目</b>」；點開箭頭，<b className="text-white">關掉</b>「詢問儲存位置」、子路徑輸入 <code className="text-accent">FitLog/</code>，並<b className="text-white">打開</b>「覆寫檔案」。</li>
-            <li>回到 FitLog 按「立即備份到 iCloud」測試。第一次會問是否允許，選「允許」。捷徑跑完後，點左上角「◀ 返回」回到 FitLog。</li>
+            <li>加入動作「<b className="text-white">儲存檔案</b>」，第一個欄位選「<b className="text-white">捷徑輸入</b>」（沒看到就長按 →「選取變數」）。</li>
+            <li>展開卡片：<b className="text-white">關掉</b>「詢問儲存位置」、子路徑輸入 <code className="text-accent">FitLog/fitlog-backup.json</code>、<b className="text-white">打開</b>「覆寫檔案」。若說找不到資料夾，先在「檔案」App 的 iCloud Drive →「捷徑」裡新增「FitLog」資料夾。</li>
+            <li>回到 FitLog 按「立即備份到 iCloud」測試。第一次會問是否允許，選「允許」。捷徑跑完後，點左上角「◀ 返回」回到 FitLog。若存出來是空的，在最上面加「取得剪貼板」，並把「儲存檔案」改成存「剪貼板」。</li>
             <li>打開「檔案」App → iCloud Drive →「捷徑」→「FitLog」，看到 <code>fitlog-backup.json</code> 就成功了。</li>
           </ol>
           <p className="px-4 pb-4 text-[12px] text-muted">每次備份都會覆蓋同一個檔案，永遠是最新的資料。換手機或資料不見時：在上方「資料備份」按「匯入 JSON」，從 iCloud Drive 選這個檔案即可還原。</p>
