@@ -1,0 +1,50 @@
+import { ymd } from './lib.js';
+
+export const BACKUP_REMIND_DAYS = 30;
+const DAY = 86400000;
+
+export const backupJson = (d) => JSON.stringify({
+  app: 'fitlog', version: 1, exportedAt: new Date().toISOString(),
+  exercises: d.exercises, routines: d.routines, logs: d.logs, bodyMetrics: d.bodyMetrics, settings: d.settings,
+}, null, 2);
+export const backupName = () => `fitlog-backup-${ymd()}.json`;
+
+// 下載備份檔。回傳 'saved'（claude.ai 下載）、'started'（瀏覽器開始下載）、'declined'（使用者取消）或 'failed'
+export async function downloadBackup(json) {
+  try {
+    const dl = window.claude?.use ? await window.claude.use('downloads') : null;
+    if (dl) {
+      try { await dl.save({ filename: backupName(), data: json }); return 'saved'; }
+      catch (e) { if (e?.code === 'declined') return 'declined'; }
+    }
+  } catch {}
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = backupName();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return 'started';
+  } catch { return 'failed'; }
+}
+
+// 距離上次備份幾天；從沒備份過就從最早的一筆訓練算起。沒有訓練紀錄時回傳 null
+export function backupAge(settings, logs) {
+  if (!logs.length) return null;
+  const since = settings.lastBackupAt || Math.min(...logs.map((l) => l.startedAt));
+  return { days: Math.floor((Date.now() - since) / DAY), never: !settings.lastBackupAt };
+}
+export const needsBackupReminder = (settings, logs, now = Date.now()) => {
+  const a = backupAge(settings, logs);
+  return !!a && a.days >= BACKUP_REMIND_DAYS && !(settings.backupSnoozeUntil > now);
+};
+export const snoozeUntil = (days = 7) => Date.now() + days * DAY;
+
+// 請瀏覽器把這個網站的資料列為「持久保存」，降低空間不足時被自動清掉的機會
+export async function requestPersist() {
+  try {
+    if (!navigator.storage?.persist) return null;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch { return null; }
+}

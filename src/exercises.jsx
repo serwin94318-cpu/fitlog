@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library } from 'lucide-react';
 import { useStore } from './store.jsx';
-import { Sheet, Chip, Segmented, useDialog, cx, Empty } from './ui.jsx';
-import { CATEGORIES, CAT_COLOR, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
+import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
+import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
 import { ChartCard } from './charts.jsx';
 
 export const CatTag = ({ c }) => (
@@ -79,9 +79,10 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
   const [lastOpen, setLastOpen] = useState(false);
   if (open !== lastOpen) { setLastOpen(open); if (open) setF(initial || blank); }
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const equip = exEquip(f);
   const save = () => {
     if (!f.name.trim()) return notify('請輸入動作名稱', 'err');
-    const ex = { ...f, name: f.name.trim(), targetMuscle: f.targetMuscle.trim(), id: f.id || uid('ex') };
+    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral };
     saveExercise(ex);
     notify(initial ? '已更新動作' : '已新增動作');
     onSaved?.(ex.id);
@@ -101,6 +102,23 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
         options={[{ value: 'weight_reps', label: '重量 × 次數' }, { value: 'time', label: '計時（秒）' }]} />
       <label className="lbl mt-4">目標肌群</label>
       <input className="inp text-left" value={f.targetMuscle} onChange={(e) => set('targetMuscle')(e.target.value)} placeholder="例如：三角肌中束" />
+      {f.trackingType === 'weight_reps' && (
+        <>
+          <label className="lbl mt-4">器材</label>
+          <div className="flex flex-wrap gap-2">
+            {EQUIPMENT.map((q) => <Chip key={q.value} active={equip === q.value} onClick={() => setF((x) => ({ ...x, equipment: q.value, step: undefined }))}>{q.label}</Chip>)}
+          </div>
+          {equip !== 'bodyweight' && (
+            <div className="card mt-3 px-4 py-3 flex items-center justify-between">
+              <div><div className="text-[16px]">每次加重</div><div className="text-[13px] text-muted">建議加重時一次加多少</div></div>
+              <Stepper value={exStep({ ...f, equipment: equip })} step={0.5} min={0.5} max={20} fmt={(v) => `${v} kg`} onChange={set('step')} label="每次加重" />
+            </div>
+          )}
+        </>
+      )}
+      <div className="card mt-3 px-4">
+        <Toggle checked={!!f.unilateral} onChange={set('unilateral')} label="單側動作（左右分開做）" hint="沒標左右的組算兩邊，訓練量 ×2；也能在組號選單標成只做左或右" />
+      </div>
       <div className="h-6" />
     </Sheet>
   );
@@ -167,7 +185,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
   return (
     <Sheet open onClose={onClose} title={ex.name}
       action={<button className="icon-btn" onClick={onEdit} aria-label="編輯"><Pencil size={20} /></button>}>
-      <div className="flex items-center gap-2"><CatTag c={ex.category} /><span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
+      <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">單側 ×2</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
 
       <div className="flex items-center gap-1.5 mt-5 mb-2 px-1 text-[13px] font-semibold text-muted"><Trophy size={15} className="text-accent" /> 個人紀錄（PR）</div>
       <div className="grid grid-cols-3 gap-2">

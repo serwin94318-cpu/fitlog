@@ -40,13 +40,102 @@ export const setText = (s, type, unit, { rpe = true } = {}) => {
   if (type === 'time') t = fmtSec(s.duration || 0);
   else if (s.weight) t = `${fmtW(s.weight, unit)}${unit} × ${s.reps ?? 0}`;
   else t = `${s.reps ?? 0} 下`;
-  return `${s.isWarmup ? 'W ' : ''}${t}${rpe && s.rpe ? ` @${s.rpe}` : ''}`;
+  return `${s.isWarmup ? 'W ' : ''}${SIDE_LABEL[s.side] ? `${SIDE_LABEL[s.side]} ` : ''}${t}${rpe && s.rpe ? ` @${s.rpe}` : ''}`;
 };
 export const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 export const RPE_HINT = { 6: '還能做 4 下以上', 6.5: '還能做 3~4 下', 7: '還能做 3 下', 7.5: '還能做 2~3 下', 8: '還能做 2 下', 8.5: '還能做 1~2 下', 9: '還能做 1 下', 9.5: '也許還能 1 下', 10: '力竭，一下都不行' };
 
-export const logVolume = (log) =>
-  log.records.reduce((t, r) => t + r.sets.reduce((a, s) => a + (s.isWarmup ? 0 : (s.weight || 0) * (s.reps || 0)), 0), 0);
+// 單側動作：沒標左右的組代表兩邊各做一次，訓練量 ×2；標了「左」或「右」的組只算一邊
+export const SIDE_LABEL = { L: '左', R: '右' };
+export const setVolume = (r, s) => (s.isWarmup ? 0 : (s.weight || 0) * (s.reps || 0) * (r.unilateral && !s.side ? 2 : 1));
+export const recordVolume = (r) => r.sets.reduce((a, s) => a + setVolume(r, s), 0);
+export const logVolume = (log) => log.records.reduce((t, r) => t + recordVolume(r), 0);
+
+// 組號：熱身組不編號；連續的「左、右」兩組共用同一個號碼
+export const setNumbers = (sets) => {
+  let n = 0, open = null;
+  return sets.map((s) => {
+    if (s.isWarmup) return null;
+    if (s.side && open && open !== s.side) { open = null; return n; }
+    n += 1; open = s.side || null;
+    return n;
+  });
+};
+
+// ---------- 器材與加重幅度 ----------
+export const EQUIPMENT = [
+  { value: 'barbell', label: '槓鈴', step: 2.5 },
+  { value: 'dumbbell', label: '啞鈴', step: 2 },
+  { value: 'machine', label: '器械／滑輪', step: 5 },
+  { value: 'bodyweight', label: '徒手', step: 0 },
+  { value: 'other', label: '其他', step: 2.5 },
+];
+export const guessEquipment = (name = '') =>
+  /槓鈴/.test(name) ? 'barbell' : /啞鈴/.test(name) ? 'dumbbell'
+    : /滑輪|器械|機|划船|下拉|face pull/i.test(name) ? 'machine'
+    : /徒手|引體|伏地|平板|棒式/.test(name) ? 'bodyweight' : 'other';
+export const exEquip = (ex) => ex?.equipment || guessEquipment(ex?.name);
+export const exStep = (ex) => ex?.step ?? (EQUIPMENT.find((e) => e.value === exEquip(ex))?.step ?? 2.5);
+const roundTo = (v, step) => Math.round((step > 0 ? Math.round(v / step) * step : v) * 100) / 100;
+
+// 從「8~12 下」「每邊 10-12」「15 下」這類文字讀出目標次數範圍
+export const parseRepRange = (t = '') => {
+  const m = String(t).match(/(\d+)\s*[~～\-–—至到]\s*(\d+)/);
+  if (m) { const a = +m[1], b = +m[2]; return a <= b ? [a, b] : [b, a]; }
+  const one = String(t).match(/(\d+)\s*(下|次|reps?)/i);
+  return one ? [+one[1], +one[1]] : null;
+};
+
+// ---------- 漸進超負荷建議 ----------
+// 依上次的正式組（只看最重的那幾組）與目標次數範圍，決定這次加重、加次數或維持
+export function suggestNext(record, targetText, step) {
+  if (!record || record.trackingType === 'time') return null;
+  const sets = record.sets.filter((s) => !s.isWarmup && (s.reps || 0) > 0);
+  if (!sets.length) return null;
+  const W = Math.max(0, ...sets.map((s) => s.weight || 0));
+  const top = sets.filter((s) => (s.weight || 0) === W);
+  const range = parseRepRange(targetText);
+  const rpes = top.map((s) => s.rpe).filter(Boolean);
+  const maxRpe = rpes.length ? Math.max(...rpes) : null;
+  const minReps = Math.min(...top.map((s) => s.reps));
+  const hard = maxRpe != null && maxRpe >= 9.5;
+  let kind, reason;
+  if (range) {
+    const [lo, hi] = range;
+    if (minReps >= hi && !hard) { kind = 'up'; reason = `上次每組都做到 ${hi} 下`; }
+    else if (minReps >= hi) { kind = 'hold'; reason = `上次做到 ${hi} 下但很吃力（RPE ${maxRpe}）`; }
+    else if (minReps < lo) { kind = 'hold'; reason = `上次有組沒做到 ${lo} 下`; }
+    else { kind = 'reps'; reason = `目標 ${lo === hi ? lo : `${lo}~${hi}`} 下，上次還沒每組都做到 ${hi} 下`; }
+  } else if (rpes.length === top.length && maxRpe <= 8) { kind = 'up'; reason = '上次每組 RPE 都在 8 以下'; }
+  else if (hard) { kind = 'hold'; reason = `上次很吃力（RPE ${maxRpe}）`; }
+  else { kind = 'reps'; reason = rpes.length ? `上次 RPE ${maxRpe}` : '課表沒有設定目標次數'; }
+  if (kind === 'up' && !(W > 0 && step > 0)) kind = 'reps'; // 徒手動作改成加次數
+  return { kind, reason, W, newW: kind === 'up' ? roundTo(W + step, 0) : W, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
+}
+// 依建議算出某一組要填的重量與次數（p 是上次對應的那一組）；比較輕的下降組維持上次
+export function suggestSet(sug, p) {
+  if (!sug || !p || p.isWarmup || (p.weight || 0) !== sug.W) return null;
+  if (sug.kind === 'up') return { weight: sug.newW, reps: sug.lo ?? p.reps };
+  if (sug.kind === 'reps') return { weight: sug.W, reps: sug.hi && sug.W > 0 ? Math.min((p.reps || 0) + 1, sug.hi) : (p.reps || 0) + 1 };
+  return { weight: sug.W, reps: sug.lo && (p.reps || 0) < sug.lo ? sug.lo : p.reps };
+}
+
+// ---------- 自動熱身組 ----------
+// 槓鈴：空槓 ×10、50% ×5、70% ×3；其他器材：50% ×10、70% ×5（太輕或重複的就略過）
+export function warmupSets(workKg, ex, barKg = 20) {
+  const eq = exEquip(ex), step = exStep(ex) || 2.5;
+  if (!(workKg > 0) || eq === 'bodyweight') return [];
+  const plan = eq === 'barbell' ? [[barKg, 10, true], [0.5, 5], [0.7, 3]] : [[0.5, 10], [0.7, 5]];
+  const out = [];
+  for (const [p, reps, abs] of plan) {
+    const w = abs ? p : roundTo(workKg * p, step);
+    if (w <= 0 || w >= workKg - 1e-6) continue;
+    if (eq === 'barbell' && w < barKg) continue;
+    if (out.length && w <= out[out.length - 1].weight + 1e-6) continue;
+    out.push({ weight: w, reps });
+  }
+  return out;
+}
 
 export const CATEGORIES = ['重訓', '徒手', '核心', '伸展', '有氧'];
 export const CAT_COLOR = {
@@ -107,7 +196,7 @@ export function exerciseSessions(logs, exId) {
       x: l.startedAt, log: l, record: r, best,
       maxW: Math.max(0, ...sets.map((s) => s.weight || 0)),
       e1rm: Math.max(0, ...sets.map((s) => e1rm(s.weight, s.reps))),
-      volume: sets.reduce((a, s) => a + (s.weight || 0) * (s.reps || 0), 0),
+      volume: sets.reduce((a, s) => a + setVolume(r, s), 0),
       maxReps: Math.max(0, ...sets.map((s) => s.reps || 0)),
       totalReps: sets.reduce((a, s) => a + (s.reps || 0), 0),
       maxDur: Math.max(0, ...sets.map((s) => s.duration || 0)),

@@ -2,7 +2,11 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState,
 import { uid } from './lib.js';
 
 // ---------- 預設動作庫 ----------
-const E = (id, name, category, trackingType, targetMuscle) => ({ id, name, category, trackingType, targetMuscle, builtin: true });
+// 左右分開做的預設動作（訓練量 ×2）
+const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop'];
+const E = (id, name, category, trackingType, targetMuscle) => ({
+  id, name, category, trackingType, targetMuscle, builtin: true, ...(UNILATERAL_IDS.includes(id) ? { unilateral: true } : {}),
+});
 export const SEED_EXERCISES = [
   // 健身房 Day A / Day B
   E('barbell_curl', '槓鈴二頭彎舉', '重訓', 'weight_reps', '二頭肌'),
@@ -112,7 +116,10 @@ const OLD_SEED_RT = ['rt_legs', 'rt_home_db', 'rt_night'];
 
 export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據' };
 export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [] };
-export const DEFAULT_SETTINGS = { unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH };
+export const DEFAULT_SETTINGS = {
+  unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, barWeight: 20,
+  lastBackupAt: null, backupSnoozeUntil: null, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH,
+};
 
 const KEY = 'fitlog.data.v1';
 const ACTIVE_KEY = 'fitlog.active.v1';
@@ -124,7 +131,17 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 5;
+const DATA_VERSION = 6;
+
+// v6：預設的單側動作標上 unilateral，舊紀錄也跟著標，讓訓練量 ×2（使用者自己改過的不動）
+function upgradeV6(n) {
+  const exercises = n.exercises.map((e) => (e.builtin && UNILATERAL_IDS.includes(e.id) && e.unilateral === undefined ? { ...e, unilateral: true } : e));
+  return { ...n, exercises, logs: markUnilateral(n.logs, exercises) };
+}
+const markUnilateral = (logs, exercises) => {
+  const uni = new Set(exercises.filter((e) => e.unilateral).map((e) => e.id));
+  return logs.map((l) => ({ ...l, records: l.records.map((r) => ({ ...r, unilateral: uni.has(r.exerciseId) ? true : undefined })) }));
+};
 export const freshData = () => ({
   version: DATA_VERSION,
   exercises: SEED_EXERCISES,
@@ -175,11 +192,12 @@ export function migrate(d) {
   }
   const has = new Set(n.exercises.map((e) => e.id));
   const hasRt = new Set(n.routines.map((r) => r.id));
-  return {
+  const out = {
     ...n,
     exercises: [...SEED_EXERCISES.filter((e) => addEx.includes(e.id) && !has.has(e.id)), ...n.exercises],
     routines: [...n.routines, ...SEED_ROUTINES.filter((r) => addRt.includes(r.id) && !hasRt.has(r.id))],
   };
+  return v < 6 ? upgradeV6(out) : out;
 }
 
 export const validateBackup = (d) =>
@@ -210,8 +228,10 @@ export function StoreProvider({ children }) {
     setSettings: (s) => patch((d) => ({ settings: { ...d.settings, ...s } })),
 
     saveExercise: (ex) => patch((d) => {
-      const exists = d.exercises.some((e) => e.id === ex.id);
-      return { exercises: exists ? d.exercises.map((e) => (e.id === ex.id ? ex : e)) : [...d.exercises, { ...ex, id: ex.id || uid('ex') }] };
+      const old = d.exercises.find((e) => e.id === ex.id);
+      const exercises = old ? d.exercises.map((e) => (e.id === ex.id ? ex : e)) : [...d.exercises, { ...ex, id: ex.id || uid('ex') }];
+      // 改了「單側」設定時，過去的紀錄也一起更新，訓練量才會一致
+      return old && !!old.unilateral !== !!ex.unilateral ? { exercises, logs: markUnilateral(d.logs, exercises) } : { exercises };
     }),
     deleteExercise: (id) => patch((d) => ({
       exercises: d.exercises.filter((e) => e.id !== id),

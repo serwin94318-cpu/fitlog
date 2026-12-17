@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play, Plus, Pencil, Trash2, ChevronUp, ChevronDown, X, Check, Timer, Clock, Flame, Zap,
   SkipForward, MoreHorizontal, Repeat, Trophy, CalendarPlus, Square, Watch, Dumbbell, ListPlus, CalendarCheck,
+  TrendingUp, Link2, Download, Wand2,
 } from 'lucide-react';
+import { backupJson, downloadBackup, backupAge, needsBackupReminder, snoozeUntil } from './backup.js';
 import { useStore, lastRecord, useNow } from './store.jsx';
-import { Sheet, Stepper, useDialog, cx, Empty } from './ui.jsx';
+import { Sheet, Stepper, Toggle, Segmented, useDialog, cx, Empty } from './ui.jsx';
 import { ExercisePicker, CatTag } from './exercises.jsx';
 import { BackfillSetup } from './backfill.jsx';
 import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './hiit.jsx';
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
+  suggestNext, suggestSet, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL,
 } from './lib.js';
 
 // ---------- 建立一個進行中的訓練 ----------
@@ -18,15 +21,31 @@ const newSet = () => ({ id: uid('s'), weight: '', reps: '', duration: '', comple
 const makeItem = (exerciseId, sets = 3, restSeconds = 90, defaultDuration = null, targetReps = '') => ({
   key: uid('it'), exerciseId, restSeconds, defaultDuration, targetReps, sets: Array.from({ length: Math.max(1, sets) }, newSet),
 });
-export const buildWorkout = (routine, settings) => ({
-  id: uid('w'),
-  routineId: routine?.id || null,
-  routineName: routine?.name || '自由訓練',
-  startedAt: Date.now(),
-  unit: settings.unit,
-  rest: null,
-  items: routine ? routine.exercises.map((x) => makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || '')) : [],
-});
+const warmRows = (ws, unit) => ws.map((z) => ({ ...newSet(), isWarmup: true, weight: String(round1(toUnit(z.weight, unit))), reps: String(z.reps) }));
+
+// ctx：{ logs, exercises, before }，用來替勾了「自動熱身組」的動作算好熱身組（before = 只看這個時間以前的紀錄）
+export const buildWorkout = (routine, settings, ctx = {}) => {
+  const exMap = Object.fromEntries((ctx.exercises || []).map((e) => [e.id, e]));
+  const logs = (ctx.logs || []).filter((l) => l.startedAt < (ctx.before ?? Infinity));
+  return {
+    id: uid('w'),
+    routineId: routine?.id || null,
+    routineName: routine?.name || '自由訓練',
+    startedAt: Date.now(),
+    unit: settings.unit,
+    rest: null,
+    items: routine ? routine.exercises.map((x) => {
+      const it = { ...makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || ''), ssNext: !!x.ssNext };
+      const ex = exMap[x.exerciseId];
+      if (x.autoWarmup && ex && ex.trackingType !== 'time') {
+        const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex));
+        const ws = warmupSets(sug?.newW || 0, ex, settings.barWeight ?? 20);
+        if (ws.length) it.sets = [...warmRows(ws, settings.unit), ...it.sets];
+      }
+      return it;
+    }) : [],
+  };
+};
 
 // 把一筆已存的紀錄轉回訓練畫面可編輯的狀態（所有組都是已完成）
 export const logToWorkout = (log, settings) => {
@@ -44,7 +63,7 @@ export const logToWorkout = (log, settings) => {
     items: log.records.map((r) => ({
       key: uid('it'), exerciseId: r.exerciseId, restSeconds: settings.defaultRest, defaultDuration: r.sets.find((x) => x.duration)?.duration || null, targetReps: '',
       sets: r.sets.map((x) => ({
-        id: uid('s'), completed: true, isWarmup: !!x.isWarmup, rpe: str(x.rpe),
+        id: uid('s'), completed: true, isWarmup: !!x.isWarmup, rpe: str(x.rpe), side: x.side || null,
         weight: x.weight == null ? '' : String(round1(toUnit(x.weight, unit))), reps: str(x.reps), duration: str(x.duration),
       })),
     })),
@@ -74,7 +93,17 @@ export function WorkoutTab() {
   const start = async (routine) => {
     unlockAudio();
     if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並開始新的訓練嗎？`, danger: true, okText: '放棄並開始' }))) return;
-    setActive(buildWorkout(routine, settings));
+    setActive(buildWorkout(routine, settings, { logs, exercises }));
+  };
+
+  const age = backupAge(settings, logs);
+  const showBackup = needsBackupReminder(settings, logs);
+  const backupNow = async () => {
+    const r = await downloadBackup(backupJson(store));
+    if (r === 'declined') return;
+    if (r === 'failed') return notify('無法下載，請到「設定 → 資料備份」改用複製 JSON', 'err');
+    store.setSettings({ lastBackupAt: Date.now(), backupSnoozeUntil: null });
+    notify(r === 'saved' ? '備份已匯出' : '已開始下載備份檔，請存到「檔案」或雲端硬碟');
   };
 
   const week = useMemo(() => {
@@ -106,6 +135,22 @@ export function WorkoutTab() {
           </div>
           <div className="font-display text-2xl font-bold tabular-nums">{active.backfill ? '補登' : fmtClock((now - active.startedAt) / 1000)}</div>
         </button>
+      )}
+
+      {showBackup && (
+        <div id="backup-reminder" className="card mt-4 p-4 border-amber-400/50">
+          <div className="flex items-start gap-3">
+            <Download size={22} className="text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold">{age.never ? '還沒有備份過訓練紀錄' : `已經 ${age.days} 天沒有備份`}</div>
+              <div className="text-[13px] text-muted mt-0.5 leading-relaxed">紀錄只存在這支手機。刪掉主畫面圖示或換手機，資料就會消失。</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button className="btn btn-ghost h-11 text-[14px]" onClick={() => store.setSettings({ backupSnoozeUntil: snoozeUntil(7) })}>7 天後再提醒</button>
+            <button className="btn btn-primary h-11 text-[14px]" onClick={backupNow}><Download size={16} /> 立即備份</button>
+          </div>
+        </div>
       )}
 
       {/* 本週概況 */}
@@ -219,8 +264,10 @@ function RoutineEditor({ open, initial, onClose }) {
       <div className="space-y-2">
         {r.exercises.map((x, i) => {
           const ex = exercises.find((e) => e.id === x.exerciseId);
+          const linkedPrev = i > 0 && r.exercises[i - 1].ssNext;
           return (
-            <div key={i} className="card p-3">
+            <React.Fragment key={i}>
+            <div className={cx('card p-3', (x.ssNext && i < r.exercises.length - 1) || linkedPrev ? 'border-blue/50' : '')}>
               <div className="flex items-center gap-2">
                 <div className="flex flex-col -my-1">
                   <button className="h-6 w-8 flex items-center justify-center text-muted disabled:opacity-20" disabled={!i} onClick={() => move(i, -1)} aria-label="上移"><ChevronUp size={18} /></button>
@@ -250,7 +297,20 @@ function RoutineEditor({ open, initial, onClose }) {
                   <Stepper value={x.defaultDuration || 30} min={5} max={600} step={15} fmt={fmtSec} onChange={(v) => upd(i, 'defaultDuration', v)} label="每組秒數" />
                 </div>
               )}
+              {ex && ex.trackingType !== 'time' && exEquip(ex) !== 'bodyweight' && (
+                <div className="mt-2 bg-bg rounded-xl border border-line px-3">
+                  <Toggle checked={!!x.autoWarmup} onChange={(v) => upd(i, 'autoWarmup', v)} label="開始時自動加熱身組"
+                    hint={exEquip(ex) === 'barbell' ? '空槓 ×10、50% ×5、70% ×3（依這次建議的重量）' : '50% ×10、70% ×5（依這次建議的重量）'} />
+                </div>
+              )}
             </div>
+            {i < r.exercises.length - 1 && (
+              <button onClick={() => upd(i, 'ssNext', !x.ssNext)} aria-pressed={!!x.ssNext}
+                className={cx('w-full h-10 -my-1 flex items-center justify-center gap-1.5 text-[13px] font-medium rounded-xl', x.ssNext ? 'text-blue' : 'text-muted')}>
+                <Link2 size={15} /> {x.ssNext ? '超級組：做完下一個才休息（點一下取消）' : '和下一個動作組成超級組'}
+              </button>
+            )}
+            </React.Fragment>
           );
         })}
       </div>
@@ -324,10 +384,74 @@ export function ActiveWorkout() {
   const [setMenu, setSetMenu] = useState(null); // { key, setId }
   const [rpeAsk, setRpeAsk] = useState(null); // setId
 
+  // 漸進超負荷建議（編輯舊紀錄時不顯示）
+  const sugMap = useMemo(() => {
+    const m = {};
+    if (active.edit) return m;
+    active.items.forEach((it) => {
+      const ex = exMap[it.exerciseId];
+      if (ex && ex.trackingType !== 'time') m[it.key] = suggestNext(prevMap[it.exerciseId]?.record, it.targetReps, exStep(ex));
+    });
+    return m;
+  }, [active.items, active.edit, exMap, prevMap]);
+  // 某一組沒填時要用的數值：正式組優先用建議值，否則用上次
+  const fillFor = (it, idx) => {
+    const p = prevFor(it, idx);
+    const g = !it.sets[idx]?.isWarmup && suggestSet(sugMap[it.key], p);
+    return g ? { ...g, sug: true } : p;
+  };
+
+  // 超級組：用 ssNext 串起來的連續動作
+  const groupOf = (key) => {
+    const items = active.items, i = items.findIndex((x) => x.key === key);
+    if (i < 0) return [];
+    let a = i, b = i;
+    while (a > 0 && items[a - 1].ssNext) a -= 1;
+    while (b < items.length - 1 && items[b].ssNext) b += 1;
+    return items.slice(a, b + 1);
+  };
+  const groupLabels = useMemo(() => {
+    const m = {}, items = active.items;
+    let g = 0, pos = 0;
+    items.forEach((it, i) => {
+      const linkedPrev = i > 0 && items[i - 1].ssNext;
+      const linkedNext = it.ssNext && i < items.length - 1;
+      if (!linkedPrev && !linkedNext) return;
+      if (!linkedPrev) { g += 1; pos = 0; }
+      pos += 1;
+      m[it.key] = { letter: String.fromCharCode(64 + g), pos, last: !linkedNext };
+    });
+    return m;
+  }, [active.items]);
+  // 做完一組後：超級組裡還有別的動作沒跟上，就先不休息，提示接著做哪個
+  const afterSet = (it) => {
+    const grp = groupOf(it.key);
+    if (grp.length < 2) return startRest(it.restSeconds);
+    const n = it.sets.filter((x) => x.completed).length + 1;
+    const gi = grp.findIndex((x) => x.key === it.key);
+    const nxt = [...grp.slice(gi + 1), ...grp.slice(0, gi)]
+      .find((y) => y.sets.filter((x) => x.completed).length < n && y.sets.some((x) => !x.completed));
+    if (nxt) notify(`超級組：接著做「${exMap[nxt.exerciseId]?.name || '下一個動作'}」`);
+    else startRest(grp[grp.length - 1].restSeconds);
+  };
+
+  // 依正式組的重量產生熱身組（取代還沒做的熱身組）
+  const autoWarm = (it) => {
+    const ex = exMap[it.exerciseId];
+    const wi = it.sets.findIndex((x) => !x.isWarmup);
+    const s = it.sets[wi];
+    const w = s && (num(s.weight) != null ? fromUnit(num(s.weight), unit) : fillFor(it, wi)?.weight);
+    if (!(w > 0)) return notify('先填第一組正式組的重量，才能算熱身組', 'err');
+    const ws = warmupSets(w, ex, settings.barWeight ?? 20);
+    if (!ws.length) return notify('重量很輕，不需要熱身組');
+    updItem(it.key, (x) => ({ ...x, sets: [...x.sets.filter((y) => y.isWarmup && y.completed), ...warmRows(ws, unit), ...x.sets.filter((y) => !y.isWarmup)] }));
+    notify(`已加入 ${ws.length} 組熱身：${ws.map((z) => `${fmtW(z.weight, unit)}×${z.reps}`).join('、')}`);
+  };
+
   const completeSet = (it, s, idx, extra = {}) => {
     unlockAudio();
     const ex = exMap[it.exerciseId];
-    const prev = prevFor(it, idx);
+    const prev = fillFor(it, idx);
     if (s.completed) return updSet(it.key, s.id, { completed: false });
     const p = { completed: true, ...extra };
     if (ex?.trackingType === 'time') {
@@ -340,7 +464,7 @@ export function ActiveWorkout() {
       }
     }
     updSet(it.key, s.id, p);
-    if (!active.backfill) startRest(it.restSeconds);
+    if (!active.backfill) afterSet(it);
     if (settings.askRpe && !s.isWarmup && ex?.trackingType !== 'time') setRpeAsk(s.id);
   };
 
@@ -409,8 +533,10 @@ export function ActiveWorkout() {
       const ex = exMap[it.exerciseId];
       const type = ex?.trackingType || 'weight_reps';
       const done = it.sets.filter((s) => s.completed);
+      const nos = setNumbers(done);
       const sets = done.map((s, i) => ({
-        setNumber: done.slice(0, i + 1).filter((x) => !!x.isWarmup === !!s.isWarmup).length,
+        setNumber: s.isWarmup ? done.slice(0, i + 1).filter((x) => x.isWarmup).length : nos[i],
+        side: s.side || undefined,
         weight: type === 'time' ? null : (num(s.weight) != null ? fromUnit(num(s.weight), unit) : null),
         reps: type === 'time' ? null : num(s.reps),
         duration: type === 'time' ? num(s.duration) : null,
@@ -418,7 +544,7 @@ export function ActiveWorkout() {
         rpe: num(s.rpe),
         completed: true,
       }));
-      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, sets };
+      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, unilateral: ex?.unilateral ? true : undefined, sets };
     }).filter((r) => r.sets.length);
     const log = {
       id: uid('log'), date: ymd(new Date(active.startedAt)), startedAt: active.startedAt,
@@ -466,20 +592,37 @@ export function ActiveWorkout() {
           const isTime = ex.trackingType === 'time';
           const prev = prevMap[it.exerciseId];
           const allDone = it.sets.every((s) => s.completed);
+          const gl = groupLabels[it.key];
+          const sug = sugMap[it.key];
+          const nos = setNumbers(it.sets);
+          const canWarm = !isTime && exEquip(ex) !== 'bodyweight';
           return (
-            <div key={it.key} className={cx('card mb-3 overflow-hidden', allDone && 'border-accent/40')}>
+            <div key={it.key} className={cx('card overflow-hidden', gl && !gl.last ? 'mb-1.5' : 'mb-3', gl ? 'border-blue/50' : allDone && 'border-accent/40')}>
               <div className="flex items-start gap-2 p-3 pb-2">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
+                    {gl && <span className="shrink-0 h-6 px-2 rounded-md bg-blue/15 text-blue text-[12px] font-bold inline-flex items-center gap-1"><Link2 size={12} />{gl.letter}{gl.pos}</span>}
                     <h3 className="text-[17px] font-semibold truncate">{ex.name}</h3>
+                    {ex.unilateral && <span className="shrink-0 text-[11px] px-1.5 h-5 inline-flex items-center rounded bg-blue/10 text-blue">單側</span>}
                     {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
                   </div>
-                  {it.sets.length > 0 && (
-                    <div className="text-[13px] text-accent mt-0.5 truncate">目標 {it.sets.length} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
+                  {it.sets.some((s) => !s.isWarmup) && (
+                    <div className="text-[13px] text-accent mt-0.5 truncate">目標 {it.sets.filter((s) => !s.isWarmup).length} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
                   )}
                   <div className="text-[13px] text-muted mt-0.5 truncate">
                     {prev ? <>上次 <span className="text-blue">{prev.record.sets.map((s) => setText(s, ex.trackingType, unit)).join('、')}</span></> : '第一次做這個動作'}
                   </div>
+                  {sug && (
+                    <div className="sug-line text-[13px] mt-1 flex items-start gap-1 text-accent leading-snug">
+                      <TrendingUp size={14} className="shrink-0 mt-0.5" />
+                      <span>
+                        {sug.kind === 'up' ? `建議加重到 ${fmtW(sug.newW, unit)} ${unit}`
+                          : sug.kind === 'reps' ? (sug.W > 0 ? `建議維持 ${fmtW(sug.W, unit)} ${unit}，${sug.hi ? `次數往 ${sug.hi} 下推` : '每組多做 1 下'}` : '建議每組多做 1 下')
+                          : sug.W > 0 ? `建議維持 ${fmtW(sug.W, unit)} ${unit}` : '建議維持上次的次數'}
+                        <span className="text-muted">（{sug.reason}）</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <button className="icon-btn -mr-1" onClick={() => setItemMenu(it)} aria-label="動作選項"><MoreHorizontal size={22} /></button>
               </div>
@@ -504,14 +647,15 @@ export function ActiveWorkout() {
                 </div>
                 {it.sets.map((s, idx) => {
                   const p = prevFor(it, idx);
+                  const f = fillFor(it, idx);
                   const running = timer?.setId === s.id;
-                  const no = it.sets.slice(0, idx + 1).filter((x) => !x.isWarmup).length;
+                  const no = `${nos[idx]}${SIDE_LABEL[s.side] || ''}`;
                   return (
                     <React.Fragment key={s.id}>
                     <div className={cx('grid gap-2 items-center py-1.5 rounded-xl -mx-1 px-1 transition-colors',
                       isTime ? 'grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_3.25rem_3.25rem]' : 'grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_3.25rem]',
                       s.completed && 'bg-accent/10')}>
-                      <button className={cx('h-12 -mx-1 rounded-lg font-semibold tabular-nums active:bg-line', s.isWarmup ? 'text-amber-400' : s.completed ? 'text-accent' : 'text-muted')}
+                      <button className={cx('h-12 -mx-1 rounded-lg font-semibold tabular-nums active:bg-line', s.side && 'text-[13px]', s.isWarmup ? 'text-amber-400' : s.completed ? 'text-accent' : 'text-muted')}
                         onClick={() => setSetMenu({ key: it.key, setId: s.id })} aria-label={`第${idx + 1}組選項（熱身組、RPE）`}>{s.isWarmup ? 'W' : no}</button>
                       {isPR(it, s, ex.trackingType) ? <span className="justify-self-start inline-flex items-center gap-1 h-6 px-2 rounded-md bg-accent text-black text-[12px] font-bold"><Trophy size={13} /> PR{s.rpe ? ` @${s.rpe}` : ''}</span>
                         : s.completed && s.rpe ? <span className="text-[13px] font-semibold tabular-nums">RPE {s.rpe}</span>
@@ -521,9 +665,9 @@ export function ActiveWorkout() {
                           disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { duration: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組秒數`} />
                       ) : (
                         <>
-                          <input className="inp inp-set" inputMode="decimal" placeholder={p?.weight ? fmtW(p.weight, unit) : '0'} value={s.weight}
+                          <input className={cx('inp inp-set', f?.sug && 'placeholder:text-accent/70')} inputMode="decimal" placeholder={f?.weight ? fmtW(f.weight, unit) : '0'} value={s.weight}
                             disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { weight: e.target.value.replace(/[^\d.,]/g, '') })} aria-label={`第${idx + 1}組重量`} />
-                          <input className="inp inp-set" inputMode="numeric" placeholder={p?.reps ? String(p.reps) : '次'} value={s.reps}
+                          <input className={cx('inp inp-set', f?.sug && 'placeholder:text-accent/70')} inputMode="numeric" placeholder={f?.reps ? String(f.reps) : '次'} value={s.reps}
                             disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { reps: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組次數`} />
                         </>
                       )}
@@ -556,21 +700,26 @@ export function ActiveWorkout() {
                   );
                 })}
               </div>
-              <div className="grid grid-cols-2 gap-2 p-3 pt-2">
-                <button className="btn btn-ghost h-11 text-[14px]" onClick={() => updItem(it.key, (x) => ({ ...x, sets: [...x.sets, newSet()] }))}><Plus size={16} /> 加一組</button>
+              <div className={cx('grid gap-2 p-3 pt-2', canWarm ? 'grid-cols-3' : 'grid-cols-2')}>
+                <button className="btn btn-ghost h-11 text-[14px] px-2" onClick={() => updItem(it.key, (x) => ({ ...x, sets: [...x.sets, newSet()] }))}><Plus size={16} /> 加一組</button>
                 {isTime ? (
                   <button className="btn btn-ghost h-11 text-[14px]" disabled={!!timer || allDone} onClick={() => {
                     const idx = it.sets.findIndex((s) => !s.completed); if (idx >= 0) startTimer(it, it.sets[idx], idx, 'up');
                   }}><Watch size={16} /> 碼錶計時</button>
                 ) : (
-                  <button className="btn btn-ghost h-11 text-[14px] text-amber-400" onClick={() => updItem(it.key, (x) => { const n = x.sets.filter((y) => y.isWarmup).length; const a = [...x.sets]; a.splice(n, 0, { ...newSet(), isWarmup: true }); return { ...x, sets: a }; })}><Plus size={16} /> 熱身組</button>
+                  <button className="btn btn-ghost h-11 text-[14px] px-2 text-amber-400" onClick={() => updItem(it.key, (x) => { const n = x.sets.filter((y) => y.isWarmup).length; const a = [...x.sets]; a.splice(n, 0, { ...newSet(), isWarmup: true }); return { ...x, sets: a }; })}><Plus size={16} /> 熱身組</button>
                 )}
+                {canWarm && <button className="btn btn-ghost h-11 text-[14px] px-2 text-amber-400" onClick={() => autoWarm(it)} aria-label="自動產生熱身組"><Wand2 size={16} /> 自動熱身</button>}
               </div>
-              <div className="px-3 pb-3 -mt-1 flex items-center justify-between text-[13px] text-muted">
-                <span className="flex items-center gap-1"><Clock size={14} /> 組間休息</span>
-                <Stepper value={it.restSeconds} step={15} min={0} max={600} fmt={fmtSec} label="休息"
-                  onChange={(v) => updItem(it.key, (x) => ({ ...x, restSeconds: v }))} />
-              </div>
+              {gl && !gl.last ? (
+                <div className="px-3 pb-3 -mt-1 flex items-center gap-1 text-[13px] text-blue"><Link2 size={14} /> 超級組：做完下一個動作才休息</div>
+              ) : (
+                <div className="px-3 pb-3 -mt-1 flex items-center justify-between text-[13px] text-muted">
+                  <span className="flex items-center gap-1"><Clock size={14} /> {gl ? '超級組做完後休息' : '組間休息'}</span>
+                  <Stepper value={it.restSeconds} step={15} min={0} max={600} fmt={fmtSec} label="休息"
+                    onChange={(v) => updItem(it.key, (x) => ({ ...x, restSeconds: v }))} />
+                </div>
+              )}
             </div>
           );
         })}
@@ -615,13 +764,27 @@ export function ActiveWorkout() {
         const idx = it.sets.indexOf(s);
         const close = () => setSetMenu(null);
         return (
-          <Sheet open onClose={close} full={false} title={`${exMap[it.exerciseId]?.name || '動作'} · ${s.isWarmup ? '熱身組' : `第 ${it.sets.slice(0, idx + 1).filter((x) => !x.isWarmup).length} 組`}`}>
+          <Sheet open onClose={close} full={false} title={`${exMap[it.exerciseId]?.name || '動作'} · ${s.isWarmup ? '熱身組' : `第 ${setNumbers(it.sets)[idx]} 組${SIDE_LABEL[s.side] ? `（${SIDE_LABEL[s.side]}）` : ''}`}`}>
             <div className="lbl">組別</div>
             <div className="grid grid-cols-2 gap-2">
               <button className={cx('btn', !s.isWarmup ? 'btn-primary' : 'btn-ghost')} onClick={() => updSet(it.key, s.id, { isWarmup: false })}>正式組</button>
               <button className={cx('btn', s.isWarmup ? 'bg-amber-400 text-black' : 'btn-ghost')} onClick={() => updSet(it.key, s.id, { isWarmup: true, rpe: '' })}>W 熱身組</button>
             </div>
             <p className="text-[12px] text-muted mt-2">熱身組不計入訓練容量、PR 與進步曲線。</p>
+            {exMap[it.exerciseId]?.unilateral && (
+              <>
+                <div className="lbl mt-5">左右</div>
+                <Segmented value={s.side || ''} onChange={(v) => updSet(it.key, s.id, { side: v || null })}
+                  options={[{ value: '', label: '兩邊都做' }, { value: 'L', label: '只算左邊' }, { value: 'R', label: '只算右邊' }]} />
+                {!s.side && (
+                  <button id="split-lr" className="btn btn-ghost w-full mt-2" onClick={() => {
+                    updItem(it.key, (x) => { const a = [...x.sets]; a.splice(a.findIndex((y) => y.id === s.id), 1, { ...s, id: uid('s'), side: 'L' }, { ...s, id: uid('s'), side: 'R' }); return { ...x, sets: a }; });
+                    close();
+                  }}>拆成左、右兩組（左右次數不同時用）</button>
+                )}
+                <p className="text-[12px] text-muted mt-2">「兩邊都做」的組，訓練量會算兩次。</p>
+              </>
+            )}
             {!s.isWarmup && (
               <>
                 <div className="lbl mt-5">RPE 自覺強度 {s.rpe ? <span className="text-white">· {s.rpe}（{RPE_HINT[s.rpe]}）</span> : ''}</div>
@@ -647,6 +810,16 @@ export function ActiveWorkout() {
         <div className="space-y-2 pb-2">
           <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i <= 0) return a; const it = [...a.items]; [it[i - 1], it[i]] = [it[i], it[i - 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronUp size={18} /> 往上移</button>
           <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i < 0 || i >= a.items.length - 1) return a; const it = [...a.items]; [it[i + 1], it[i]] = [it[i], it[i + 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronDown size={18} /> 往下移</button>
+          {(() => {
+            const i = active.items.findIndex((x) => x.key === itemMenu?.key);
+            const cur = active.items[i], next = active.items[i + 1];
+            if (!cur || !next) return null;
+            return (
+              <button className="btn btn-ghost w-full justify-start text-blue" onClick={() => { updItem(cur.key, (x) => ({ ...x, ssNext: !x.ssNext })); setItemMenu(null); }}>
+                <Link2 size={18} /> <span className="truncate">{cur.ssNext ? '取消和下一個動作的超級組' : `和「${exMap[next.exerciseId]?.name || '下一個動作'}」組成超級組`}</span>
+              </button>
+            );
+          })()}
           <button className="btn btn-ghost w-full justify-start text-red-400" onClick={() => {
             const k = itemMenu.key; setItemMenu(null);
             if (timer?.key === k) setTimer(null);

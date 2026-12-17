@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { backupJson, downloadBackup, backupAge, requestPersist, BACKUP_REMIND_DAYS } from './backup.js';
 import { Download, Upload, Copy, ClipboardPaste, Trash2, Scale, Smartphone, Bell, AlertTriangle, Plus, HeartPulse, ChevronDown } from 'lucide-react';
 import { useStore, validateBackup, storageOK } from './store.jsx';
 import { Section, Segmented, Stepper, Toggle, Sheet, useDialog, cx } from './ui.jsx';
@@ -14,35 +15,25 @@ export function SettingsTab() {
   const [m, setM] = useState({ date: ymd(), weight: '', bodyFat: '', waist: '' });
   const [paste, setPaste] = useState(null); // null | {mode:'export'|'import', text}
 
-  const backupJson = () => JSON.stringify({
-    app: 'fitlog', version: 1, exportedAt: new Date().toISOString(),
-    exercises, routines, logs, bodyMetrics, settings,
-  }, null, 2);
-  const fname = () => `fitlog-backup-${ymd()}.json`;
+  const [persisted, setPersisted] = useState(null);
+  useEffect(() => { requestPersist().then(setPersisted); }, []);
+  const json = () => backupJson({ exercises, routines, logs, bodyMetrics, settings });
+  const markBackup = () => setSettings({ lastBackupAt: Date.now(), backupSnoozeUntil: null });
 
   const exportFile = async () => {
-    const json = backupJson();
-    try {
-      const dl = window.claude?.use ? await window.claude.use('downloads') : null;
-      if (dl) {
-        try { await dl.save({ filename: fname(), data: json }); notify('備份已匯出'); return; }
-        catch (e) { if (e?.code === 'declined') return; }
-      }
-    } catch {}
-    try {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      a.download = fname();
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      notify('已開始下載備份檔；若沒有反應，請改用「複製 JSON」');
-    } catch { setPaste({ mode: 'export', text: json }); }
+    const text = json();
+    const r = await downloadBackup(text);
+    if (r === 'declined') return;
+    if (r === 'failed') return setPaste({ mode: 'export', text });
+    markBackup();
+    notify(r === 'saved' ? '備份已匯出' : '已開始下載備份檔；若沒有反應，請改用「複製 JSON」');
   };
   const copyJson = async () => {
-    const json = backupJson();
-    try { await navigator.clipboard.writeText(json); notify('備份 JSON 已複製到剪貼簿'); }
-    catch { setPaste({ mode: 'export', text: json }); }
+    const text = json();
+    try { await navigator.clipboard.writeText(text); markBackup(); notify('備份 JSON 已複製到剪貼簿'); }
+    catch { setPaste({ mode: 'export', text }); }
   };
+  const age = backupAge(settings, logs);
 
   const restore = async (text) => {
     let d;
@@ -162,6 +153,10 @@ export function SettingsTab() {
             <div><div className="text-[16px]">預設組間休息</div><div className="text-[13px] text-muted">新加入的動作使用此秒數</div></div>
             <Stepper value={settings.defaultRest} step={15} min={0} max={600} fmt={fmtSec} onChange={(v) => setSettings({ defaultRest: v })} label="預設休息" />
           </div>
+          <div className="flex items-center justify-between py-4 border-b border-line">
+            <div><div className="text-[16px]">空槓重量</div><div className="text-[13px] text-muted">自動熱身組的第一組（槓鈴動作）</div></div>
+            <Stepper value={settings.barWeight ?? 20} step={2.5} min={5} max={25} fmt={(v) => `${v} kg`} onChange={(v) => setSettings({ barWeight: v })} label="空槓重量" />
+          </div>
           <Toggle checked={settings.askRpe} onChange={(v) => setSettings({ askRpe: v })} label="完成一組後詢問 RPE" hint="自覺強度 6~10，可略過；也能點組號再補" />
           <Toggle checked={settings.sound} onChange={(v) => setSettings({ sound: v })} label="提示音效" hint="休息結束與計時結束時響鈴" />
           <Toggle checked={settings.vibrate} onChange={(v) => setSettings({ vibrate: v })} label="震動" hint="iPhone Safari 不支援網頁震動" />
@@ -173,7 +168,15 @@ export function SettingsTab() {
       <Section title="資料備份">
         <div className="card p-4">
           <div className="text-[14px] text-muted">
-            資料只存在這台裝置的瀏覽器裡：{logs.length} 筆訓練、{routines.length} 個課表、{exercises.length} 個動作、{bodyMetrics.length} 筆身體數據。建議定期匯出備份。
+            資料只存在這台裝置的瀏覽器裡：{logs.length} 筆訓練、{routines.length} 個課表、{exercises.length} 個動作、{bodyMetrics.length} 筆身體數據。刪掉主畫面的 App 圖示或換手機，資料就會消失，請定期匯出備份。
+          </div>
+          <div id="backup-status" className={cx('mt-3 rounded-xl px-3 py-2 text-[14px] border', age && age.days >= BACKUP_REMIND_DAYS ? 'border-amber-400/40 bg-amber-400/10 text-amber-200' : 'border-line bg-bg text-neutral-300')}>
+            {settings.lastBackupAt
+              ? <>上次備份：{new Date(settings.lastBackupAt).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })}（{age.days ? `${age.days} 天前` : '今天'}）</>
+              : '還沒有備份過'}
+            <span className="block text-[12px] text-muted mt-0.5">
+              超過 {BACKUP_REMIND_DAYS} 天沒備份，首頁會提醒你。{persisted === true ? '瀏覽器已同意長期保存這個 App 的資料。' : persisted === false ? '瀏覽器沒有承諾長期保存，備份更重要。' : ''}
+            </span>
           </div>
           <div className="grid grid-cols-2 gap-2 mt-3">
             <button className="btn btn-primary" onClick={exportFile}><Download size={18} /> 匯出 JSON</button>

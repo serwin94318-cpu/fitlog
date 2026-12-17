@@ -7,7 +7,7 @@ import { ymd, parseYmd } from './lib.js';
 
 // 補登過去的訓練：選日期、開始時間、總時間與課表，進入「補登模式」的訓練畫面
 export function BackfillSetup({ open, onClose, initialDate }) {
-  const { routines, settings, active, setActive } = useStore();
+  const { routines, settings, active, setActive, logs, exercises } = useStore();
   const { confirm, notify } = useDialog();
   const today = ymd();
   const [f, setF] = useState({ date: today, time: '18:00', minutes: 60, routineId: '' });
@@ -23,7 +23,7 @@ export function BackfillSetup({ open, onClose, initialDate }) {
     if (d.getTime() > Date.now()) return notify('補登時間不能在未來', 'err');
     if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並開始補登嗎？`, danger: true, okText: '放棄並補登' }))) return;
     const r = routines.find((x) => x.id === f.routineId) || null;
-    setActive({ ...buildWorkout(r, settings), startedAt: d.getTime(), backfill: { durationSeconds: f.minutes * 60 } });
+    setActive({ ...buildWorkout(r, settings, { logs, exercises, before: d.getTime() }), startedAt: d.getTime(), backfill: { durationSeconds: f.minutes * 60 } });
     onClose();
   };
 

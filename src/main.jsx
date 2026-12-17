@@ -8,6 +8,7 @@ import { HistoryTab } from './history.jsx';
 import { ExercisesTab } from './exercises.jsx';
 import { SettingsTab } from './settings.jsx';
 import { HiitPlayer } from './hiit.jsx';
+import { requestPersist } from './backup.js';
 
 const TABS = [
   { id: 'workout', label: '訓練', icon: Dumbbell, C: WorkoutTab },
@@ -75,6 +76,7 @@ function setupPWA() {
 }
 
 setupPWA();
+requestPersist();
 createRoot(document.getElementById('root')).render(
   <StoreProvider><DialogProvider><App /></DialogProvider></StoreProvider>
 );
