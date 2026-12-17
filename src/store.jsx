@@ -10,7 +10,7 @@ const E = (id, name, category, trackingType, targetMuscle) => ({
 });
 export const SEED_EXERCISES = [
   // 健身房 Day A / Day B
-  E('barbell_curl', '槓鈴二頭彎舉', '重訓', 'weight_reps', '二頭肌'),
+  { ...E('barbell_curl', '槓鈴二頭彎舉', '重訓', 'weight_reps', '二頭肌'), step: 2.5 }, // 小肌群：每次加 2.5 kg
   E('barbell_squat', '槓鈴深蹲', '重訓', 'weight_reps', '腿部/臀部'),
   E('bulgarian_split_squat', '啞鈴保加利亞分腿蹲', '重訓', 'weight_reps', '腿部/臀部'),
   E('seated_cable_row', '坐姿划船（器械插銷）', '重訓', 'weight_reps', '背部'),
@@ -134,7 +134,12 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 9;
+const DATA_VERSION = 10;
+
+// v10（使用者要求）：槓鈴二頭彎舉每次加重 2.5 kg（使用者自己設過別的值就不動）
+function upgradeV10(n) {
+  return { ...n, exercises: n.exercises.map((e) => (e.id === 'barbell_curl' && e.step == null ? { ...e, step: 2.5 } : e)) };
+}
 
 // v9（使用者要求）：槓鈴每次加重改成 5 kg；把之前存成 2.5 kg 的槓鈴動作改回跟著預設
 function upgradeV9(n) {
@@ -221,6 +226,7 @@ export function migrate(d) {
   if (v < 7) res = upgradeV7(res);
   if (v < 8) res = upgradeV8(res);
   if (v < 9) res = upgradeV9(res);
+  if (v < 10) res = upgradeV10(res);
   return res;
 }
 
