@@ -8,7 +8,7 @@
 - 改完原始碼一定要重新執行 `node build.js`，並把 `src/` 與 `docs/` 一起 commit、push 到 `main`，網站才會更新。
 
 ## 程式結構（src/）
-- `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 7 版）、所有存取資料的 action
+- `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 8 版）、所有存取資料的 action
 - `lib.js`：工具函式，包含加重建議 suggestNext、自動熱身 warmupSets、單側訓練量 setVolume
 - `backup.js`：備份匯出、備份提醒、持久保存
 - `ai.jsx`：把紀錄整理成給 AI 分析的文字（buildAiPrompt）與「請 AI 分析」畫面

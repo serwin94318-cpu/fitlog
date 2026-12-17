@@ -78,7 +78,7 @@ export const SEED_ROUTINES = [
     ['seated_sa_db_ohp', 3, 60, { target: '每邊 8~12 下' }],
     ['db_romanian_deadlift', 3, 90, { target: '10 下' }],
     ['cable_face_pull', 3, 60, { target: '15 下' }],
-    ['cable_woodchop', 3, 45, { target: '每邊 8~12 下' }],
+    ['cable_woodchop', 3, 45, { target: '每邊 12~15 下' }],
   ]),
   R('rt_home_db_circuit', '居家啞鈴循環', [
     ['db_goblet_squat', 3, 45], ['db_bent_over_row', 3, 45], ['db_floor_press', 3, 45],
@@ -132,7 +132,12 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 7;
+const DATA_VERSION = 8;
+
+// v8（使用者要求）：伐木改成「每邊 12~15 下」；只改 v7 自動補上的值，使用者自己改過的不動
+function upgradeV8(n) {
+  return { ...n, routines: n.routines.map((r) => ({ ...r, exercises: r.exercises.map((x) => (x.exerciseId === 'cable_woodchop' && x.targetReps === '每邊 8~12 下' ? { ...x, targetReps: '每邊 12~15 下' } : x)) })) };
+}
 
 // v7（使用者要求）：課表裡只寫「每邊」、沒有次數範圍的，改成「每邊 8~12 下」，加重建議才有依據
 const fillPerSide = (t) => (t && t.includes('每邊') && !parseRepRange(t) ? t.replace('每邊', '每邊 8~12 下') : t);
@@ -207,6 +212,7 @@ export function migrate(d) {
   let res = out;
   if (v < 6) res = upgradeV6(res);
   if (v < 7) res = upgradeV7(res);
+  if (v < 8) res = upgradeV8(res);
   return res;
 }
 
