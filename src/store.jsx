@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { uid, parseRepRange } from './lib.js';
+import { uid, parseRepRange, ymd } from './lib.js';
 import { runICloudBackup } from './backup.js';
 
 // ---------- 預設動作庫 ----------
@@ -267,8 +267,10 @@ export function StoreProvider({ children }) {
     autoBackup: (nextLogs) => {
       const b = data.settings.icloud;
       if (!b?.enabled) return;
+      // 一天最多自動備份一次（手動「立即備份」不受限）
+      if (b.lastAt && ymd(new Date(b.lastAt)) === ymd()) return;
       runICloudBackup({ ...data, logs: nextLogs }, b.shortcut).then((ok) => {
-        if (ok) patch((d) => ({ settings: { ...d.settings, lastBackupAt: Date.now(), backupSnoozeUntil: null } }));
+        if (ok) patch((d) => ({ settings: { ...d.settings, lastBackupAt: Date.now(), backupSnoozeUntil: null, icloud: { ...d.settings.icloud, lastAt: Date.now() } } }));
       });
     },
     addLog: (log) => patch((d) => ({ logs: [log, ...d.logs].sort((a, b) => b.startedAt - a.startedAt) })),

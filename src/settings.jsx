@@ -60,7 +60,7 @@ export function SettingsTab() {
   const setICloud = (p) => setSettings((s) => ({ icloud: { ...s.icloud, ...p } }));
   const icloudNow = async () => {
     const ok = await runICloudBackup({ exercises, routines, logs, bodyMetrics, settings }, icloud.shortcut);
-    if (ok) markBackup();
+    if (ok) { markBackup(); setICloud({ lastAt: Date.now() }); }
     else notify('無法複製資料，請改用「匯出 JSON」', 'err');
   };
   const health = settings.health;
@@ -197,7 +197,7 @@ export function SettingsTab() {
 
       <Section title="iCloud 備份（透過捷徑）">
         <div className="card px-4 py-2">
-          <Toggle checked={icloud.enabled} onChange={(v) => setICloud({ enabled: v })} label="訓練存完自動備份" hint="每次存完訓練（含補登、編輯、HIIT），把全部資料存到 iCloud Drive" />
+          <Toggle checked={icloud.enabled} onChange={(v) => setICloud({ enabled: v })} label="訓練存完自動備份" hint="每天第一次存完訓練（含補登、編輯、HIIT）時，把全部資料存到 iCloud Drive；同一天之後的訓練想備份，按下面的「立即備份」" />
           <label className="block py-3 border-t border-line">
             <span className="block text-[13px] text-muted mb-1">捷徑名稱（要和捷徑 App 裡的名稱一模一樣）</span>
             <input id="icloud-shortcut" className="inp text-left" value={icloud.shortcut} onChange={(e) => setICloud({ shortcut: e.target.value })} />
