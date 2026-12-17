@@ -9,7 +9,7 @@
 - 改完原始碼一定要重新執行 `node build.js`，並把 `src/` 與 `docs/` 一起 commit、push 到 `main`，網站才會更新。
 
 ## 程式結構（src/）
-- `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 8 版）、所有存取資料的 action
+- `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 9 版）、所有存取資料的 action
 - `lib.js`：工具函式，包含加重建議 suggestNext、自動熱身 warmupSets、單側訓練量 setVolume、組別 SET_KINDS（熱身 isWarmup、遞減/力竭 kind）、每週目標 weekGoalStats
 - `backup.js`：備份匯出、備份提醒、持久保存、iCloud 備份（runICloudBackup，透過捷徑）
 - `sport.jsx`：記錄羽球（log.mode = 'sport'）與訓練負荷卡片；負荷計算在 lib.js 的 logLoad / loadStats

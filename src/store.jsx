@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { uid, parseRepRange, ymd } from './lib.js';
+import { uid, parseRepRange, ymd, exEquip } from './lib.js';
 import { runICloudBackup } from './backup.js';
 
 // ---------- 預設動作庫 ----------
@@ -134,7 +134,12 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 8;
+const DATA_VERSION = 9;
+
+// v9（使用者要求）：槓鈴每次加重改成 5 kg；把之前存成 2.5 kg 的槓鈴動作改回跟著預設
+function upgradeV9(n) {
+  return { ...n, exercises: n.exercises.map((e) => (exEquip(e) === 'barbell' && e.step === 2.5 ? (({ step, ...rest }) => rest)(e) : e)) };
+}
 
 // v8（使用者要求）：伐木改成「每邊 12~15 下」；只改 v7 自動補上的值，使用者自己改過的不動
 function upgradeV8(n) {
@@ -215,6 +220,7 @@ export function migrate(d) {
   if (v < 6) res = upgradeV6(res);
   if (v < 7) res = upgradeV7(res);
   if (v < 8) res = upgradeV8(res);
+  if (v < 9) res = upgradeV9(res);
   return res;
 }
 

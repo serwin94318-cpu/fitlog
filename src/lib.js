@@ -73,7 +73,7 @@ export const setNumbers = (sets) => {
 
 // ---------- 器材與加重幅度 ----------
 export const EQUIPMENT = [
-  { value: 'barbell', label: '槓鈴', step: 2.5 },
+  { value: 'barbell', label: '槓鈴', step: 5 },
   { value: 'dumbbell', label: '啞鈴', step: 2 },
   { value: 'machine', label: '器械／滑輪', step: 5 },
   { value: 'bodyweight', label: '徒手', step: 0 },
@@ -85,6 +85,8 @@ export const guessEquipment = (name = '') =>
     : /徒手|引體|伏地|平板|棒式/.test(name) ? 'bodyweight' : 'other';
 export const exEquip = (ex) => ex?.equipment || guessEquipment(ex?.name);
 export const exStep = (ex) => ex?.step ?? (EQUIPMENT.find((e) => e.value === exEquip(ex))?.step ?? 2.5);
+// 加重到下一個整數格：80 → 85；不在格子上的 82.5 → 85（而不是 87.5）
+const nextUp = (w, step) => Math.round(Math.ceil((w + 1e-6) / step) * step * 100) / 100;
 const roundTo = (v, step) => Math.round((step > 0 ? Math.round(v / step) * step : v) * 100) / 100;
 
 // 從「8~12 下」「每邊 10-12」「15 下」這類文字讀出目標次數範圍
@@ -119,7 +121,7 @@ export function suggestNext(record, targetText, step) {
   else if (hard) { kind = 'hold'; reason = `上次很吃力（RPE ${maxRpe}）`; }
   else { kind = 'reps'; reason = rpes.length ? `上次 RPE ${maxRpe}` : '課表沒有設定目標次數'; }
   if (kind === 'up' && !(W > 0 && step > 0)) kind = 'reps'; // 徒手動作改成加次數
-  return { kind, reason, W, newW: kind === 'up' ? roundTo(W + step, 0) : W, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
+  return { kind, reason, W, newW: kind === 'up' ? nextUp(W, step) : W, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
 }
 // 建議的簡短說明（不含「建議」兩字與理由）
 export const sugLabel = (sug, unit) => {
