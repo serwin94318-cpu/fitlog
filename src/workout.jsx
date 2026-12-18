@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play, Plus, Pencil, Trash2, ChevronUp, ChevronDown, X, Check, Timer, Clock, Flame, Zap,
   SkipForward, MoreHorizontal, Repeat, Trophy, CalendarPlus, Square, Watch, Dumbbell, ListPlus, CalendarCheck,
-  TrendingUp, Link2, Download, Wand2,
+  TrendingUp, Link2, Download, Wand2, StickyNote,
 } from 'lucide-react';
 import { backupJson, downloadBackup, backupAge, needsBackupReminder, snoozeUntil } from './backup.js';
 import { AiSheet, AiButton } from './ai.jsx';
@@ -67,7 +67,7 @@ export const logToWorkout = (log, settings) => {
     edit: { logId: log.id },
     ...(log.sessionRpe ? { sessionRpe: log.sessionRpe } : {}),
     items: log.records.map((r) => ({
-      key: uid('it'), exerciseId: r.exerciseId, restSeconds: settings.defaultRest, defaultDuration: r.sets.find((x) => x.duration)?.duration || null, targetReps: '',
+      key: uid('it'), exerciseId: r.exerciseId, restSeconds: settings.defaultRest, defaultDuration: r.sets.find((x) => x.duration)?.duration || null, targetReps: '', note: r.note || '',
       sets: r.sets.map((x) => ({
         id: uid('s'), completed: true, isWarmup: !!x.isWarmup, kind: x.kind || null, rpe: str(x.rpe), side: x.side || null,
         weight: x.weight == null ? '' : String(round1(toUnit(x.weight, unit))), reps: str(x.reps), duration: str(x.duration),
@@ -393,6 +393,7 @@ export function ActiveWorkout() {
   const [timer, setTimer] = useState(null); // {key,setId,mode:'down'|'up',startAt,target}
   const [picking, setPicking] = useState(false);
   const [itemMenu, setItemMenu] = useState(null);
+  const [noteFor, setNoteFor] = useState(null); // item key
   const now = useNow(true, 250);
   const lastBeep = useRef(null);
   const unit = active.unit;
@@ -610,7 +611,7 @@ export function ActiveWorkout() {
         rpe: num(s.rpe),
         completed: true,
       }));
-      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, unilateral: ex?.unilateral ? true : undefined, sets };
+      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, unilateral: ex?.unilateral ? true : undefined, ...(it.note?.trim() ? { note: it.note.trim() } : {}), sets };
     }).filter((r) => r.sets.length);
     const log = {
       id: uid('log'), date: ymd(new Date(active.startedAt)), startedAt: active.startedAt,
@@ -698,6 +699,13 @@ export function ActiveWorkout() {
                   <div className="text-[13px] text-muted mt-0.5 truncate">
                     {prev ? <>上次 <span className="text-blue">{prev.record.sets.map((s) => setText(s, ex.trackingType, unit)).join('、')}</span></> : '第一次做這個動作'}
                   </div>
+                  {(ex.note || it.note || prev?.record?.note) && (
+                    <button className="note-line block w-full text-left mt-1 space-y-0.5" onClick={() => setNoteFor(it.key)} aria-label="編輯備註">
+                      {ex.note && <div className="text-[13px] text-amber-300 flex items-start gap-1 leading-snug"><StickyNote size={13} className="shrink-0 mt-0.5" /><span>{ex.note}</span></div>}
+                      {it.note && <div className="text-[13px] text-neutral-200 leading-snug">這次：{it.note}</div>}
+                      {!it.note && prev?.record?.note && <div className="text-[12px] text-muted leading-snug">上次備註：{prev.record.note}</div>}
+                    </button>
+                  )}
                   {sug && (
                     <div className="sug-line text-[13px] mt-1 flex items-start gap-1 text-accent leading-snug">
                       <TrendingUp size={14} className="shrink-0 mt-0.5" />
@@ -911,8 +919,20 @@ export function ActiveWorkout() {
         );
       })()}
 
+      {noteFor && (() => {
+        const it = active.items.find((x) => x.key === noteFor);
+        if (!it) return null;
+        return <NoteSheet ex={exMap[it.exerciseId]} note={it.note || ''} onClose={() => setNoteFor(null)}
+          onSave={(fixed, now) => {
+            const ex = exMap[it.exerciseId];
+            if (ex && (ex.note || '') !== fixed) store.saveExercise({ ...ex, note: fixed || undefined });
+            updItem(it.key, (x) => ({ ...x, note: now }));
+          }} />;
+      })()}
+
       <Sheet open={!!itemMenu} onClose={() => setItemMenu(null)} title={exMap[itemMenu?.exerciseId]?.name || '動作'} full={false}>
         <div className="space-y-2 pb-2">
+          <button id="item-note" className="btn btn-ghost w-full justify-start" onClick={() => { const k = itemMenu.key; setItemMenu(null); setNoteFor(k); }}><StickyNote size={18} className="text-amber-300" /> 備註</button>
           <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i <= 0) return a; const it = [...a.items]; [it[i - 1], it[i]] = [it[i], it[i - 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronUp size={18} /> 往上移</button>
           <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i < 0 || i >= a.items.length - 1) return a; const it = [...a.items]; [it[i + 1], it[i]] = [it[i], it[i + 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronDown size={18} /> 往下移</button>
           {(() => {
@@ -968,6 +988,24 @@ function TimeSheet({ active, onClose, onSave }) {
         <div className="text-[16px]">訓練總時間</div>
         <Stepper value={minutes} min={1} max={300} step={5} fmt={(v) => `${v} 分`} onChange={setMinutes} label="訓練分鐘" />
       </div>
+      <div className="h-4" />
+    </Sheet>
+  );
+}
+
+// 動作備註：固定備註（存在動作上，每次都顯示）＋這次的備註（存在這次紀錄裡）
+function NoteSheet({ ex, note, onSave, onClose }) {
+  const [fixed, setFixed] = useState(ex?.note || '');
+  const [now, setNow] = useState(note);
+  const save = () => { onSave(fixed.trim(), now.trim()); onClose(); };
+  return (
+    <Sheet open onClose={onClose} title={`${ex?.name || '動作'} · 備註`} full={false} action={<button id="note-save" className="btn btn-primary h-10 px-5" onClick={save}>儲存</button>}>
+      <label className="block"><span className="lbl">固定備註（每次做這個動作都會顯示）</span>
+        <textarea id="note-fixed" className="inp text-left h-20 py-2 leading-relaxed" value={fixed} onChange={(e) => setFixed(e.target.value)} placeholder="例如：座椅調第 4 格、用繩索把手、握距比肩寬一個拳頭" />
+      </label>
+      <label className="block mt-4"><span className="lbl">這次的備註（只記在今天的紀錄）</span>
+        <textarea id="note-now" className="inp text-left h-20 py-2 leading-relaxed" value={now} onChange={(e) => setNow(e.target.value)} placeholder="例如：左膝有點緊、最後一組有借力" />
+      </label>
       <div className="h-4" />
     </Sheet>
   );

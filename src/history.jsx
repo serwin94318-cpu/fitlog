@@ -120,6 +120,7 @@ export function HistoryTab() {
                   {l.records.map((r, i) => (
                     <div key={i}>
                       <div className="font-medium">{r.exerciseName}</div>
+                      {r.note && <div className="text-[13px] text-muted mt-0.5">備註：{r.note}</div>}
                       <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
                         {r.sets.map((s, k) => (
                           <span key={k} className="text-[13px] tabular-nums whitespace-nowrap overflow-hidden text-ellipsis bg-bg border border-line rounded-lg px-2 py-1.5">

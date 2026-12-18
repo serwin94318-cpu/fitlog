@@ -140,7 +140,7 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
       const tg = targetOf(id);
       const meta = [exMap[id] && EQUIPMENT.find((q) => q.value === exEquip(ex))?.label, ex.unilateral && '單側', tg && `目標 ${tg}`].filter(Boolean).join('，');
       L.push('', `【${ex.name}】${meta ? `（${meta}）` : ''}共 ${a.length} 次`);
-      a.slice(-8).forEach(({ l, r }) => L.push(`- ${md(l.startedAt)}：${compress(work(r).map(setStr))}`));
+      a.slice(-8).forEach(({ l, r }) => L.push(`- ${md(l.startedAt)}：${compress(work(r).map(setStr))}${r.note ? `（備註：${r.note}）` : ''}`));
       const es = a.map(({ r }) => Math.max(0, ...work(r).map((s) => e1rm(s.weight, s.reps))));
       if (a.length >= 2 && es[0] > 0) L.push(`  估算 1RM：${W(es[0])} → ${W(es[es.length - 1])} ${unit}（最高 ${W(Math.max(...es))}）`);
       const sug = exMap[id] && suggestNext(a[a.length - 1].r, tg, exStep(ex));

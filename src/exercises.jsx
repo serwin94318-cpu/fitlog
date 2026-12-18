@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library } from 'lucide-react';
+import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library, StickyNote } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
 import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
@@ -82,7 +82,7 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
   const equip = exEquip(f);
   const save = () => {
     if (!f.name.trim()) return notify('請輸入動作名稱', 'err');
-    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral };
+    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral };
     saveExercise(ex);
     notify(initial ? '已更新動作' : '已新增動作');
     onSaved?.(ex.id);
@@ -102,6 +102,8 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
         options={[{ value: 'weight_reps', label: '重量 × 次數' }, { value: 'time', label: '計時（秒）' }]} />
       <label className="lbl mt-4">目標肌群</label>
       <input className="inp text-left" value={f.targetMuscle} onChange={(e) => set('targetMuscle')(e.target.value)} placeholder="例如：三角肌中束" />
+      <label className="lbl mt-4">固定備註（訓練時會顯示）</label>
+      <textarea id="ex-note" className="inp text-left h-20 py-2 leading-relaxed" value={f.note || ''} onChange={(e) => set('note')(e.target.value)} placeholder="例如：座椅調第 4 格、用繩索把手" />
       {f.trackingType === 'weight_reps' && (
         <>
           <label className="lbl mt-4">器材</label>
@@ -186,6 +188,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
     <Sheet open onClose={onClose} title={ex.name}
       action={<button className="icon-btn" onClick={onEdit} aria-label="編輯"><Pencil size={20} /></button>}>
       <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">單側 ×2</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
+      {ex.note && <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/5 px-3 py-2 text-[14px] text-amber-200 flex items-start gap-1.5"><StickyNote size={15} className="shrink-0 mt-0.5" />{ex.note}</div>}
 
       <div className="flex items-center gap-1.5 mt-5 mb-2 px-1 text-[13px] font-semibold text-muted"><Trophy size={15} className="text-accent" /> 個人紀錄（PR）</div>
       <div className="grid grid-cols-3 gap-2">
