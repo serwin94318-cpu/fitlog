@@ -14,7 +14,7 @@ import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
-  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL,
+  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL, reducedW,
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
@@ -28,7 +28,7 @@ const makeItem = (exerciseId, sets = 3, restSeconds = 90, defaultDuration = null
 });
 const warmRows = (ws, unit) => ws.map((z) => ({ ...newSet(), isWarmup: true, weight: String(round1(toUnit(z.weight, unit))), reps: String(z.reps) }));
 
-// ctx：{ logs, exercises, before }，用來替勾了「自動熱身組」的動作算好熱身組（before = 只看這個時間以前的紀錄）
+// ctx：{ logs, exercises, before, reduce }，用來替勾了「自動熱身組」的動作算好熱身組（before = 只看這個時間以前的紀錄；reduce = 減量，熱身組跟著正式組降 10%）
 export const buildWorkout = (routine, settings, ctx = {}) => {
   const exMap = Object.fromEntries((ctx.exercises || []).map((e) => [e.id, e]));
   const logs = (ctx.logs || []).filter((l) => l.startedAt < (ctx.before ?? Infinity));
@@ -44,7 +44,8 @@ export const buildWorkout = (routine, settings, ctx = {}) => {
       const ex = exMap[x.exerciseId];
       if (x.autoWarmup && ex && ex.trackingType !== 'time') {
         const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex));
-        const ws = warmupSets(sug?.newW || 0, ex, settings.barWeight ?? 20);
+        const top = sug?.newW || 0;
+        const ws = warmupSets(ctx.reduce ? reducedW(top, exStep(ex)) : top, ex, settings.barWeight ?? 20);
         if (ws.length) it.sets = [...warmRows(ws, settings.unit), ...it.sets];
       }
       return it;
@@ -109,7 +110,7 @@ export function WorkoutTab() {
   const [ready, setReady] = useState(null); // { routine, match, ask }
   const [matchOpen, setMatchOpen] = useState(false);
   const startWithReadiness = (r, reduce, skipLegs) => {
-    const w = buildWorkout(ready.routine, settings, { logs, exercises });
+    const w = buildWorkout(ready.routine, settings, { logs, exercises, reduce });
     if (skipLegs) {
       const n = w.items.length;
       w.items = w.items.filter((it) => !isLegExercise(exercises.find((e) => e.id === it.exerciseId)));
@@ -463,7 +464,7 @@ export function ActiveWorkout() {
     const g = !cur?.isWarmup && cur?.kind !== 'drop' && suggestSet(sugMap[it.key], p);
     const res = g ? { ...g, sug: true } : p;
     // 狀態差選了減量：正式組的建議重量降約 10%
-    if (active.reduced && res?.weight && !cur?.isWarmup) return { ...res, weight: Math.max(0, Math.round((res.weight * 0.9) / exStep(exMap[it.exerciseId])) * exStep(exMap[it.exerciseId])), sug: true };
+    if (active.reduced && res?.weight && !cur?.isWarmup) return { ...res, weight: reducedW(res.weight, exStep(exMap[it.exerciseId])), sug: true };
     return res;
   };
 

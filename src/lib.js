@@ -88,6 +88,8 @@ export const exStep = (ex) => ex?.step ?? (EQUIPMENT.find((e) => e.value === exE
 // 加重到下一個整數格：80 → 85；不在格子上的 82.5 → 85（而不是 87.5）
 const nextUp = (w, step) => Math.round(Math.ceil((w + 1e-6) / step) * step * 100) / 100;
 const roundTo = (v, step) => Math.round((step > 0 ? Math.round(v / step) * step : v) * 100) / 100;
+// 狀態差選了減量：重量降約 10%，再對齊加重單位（徒手的單位是 0，就不對齊）
+export const reducedW = (w, step) => Math.max(0, roundTo(w * 0.9, step));
 
 // 從「8~12 下」「每邊 10-12」「15 下」這類文字讀出目標次數範圍
 export const parseRepRange = (t = '') => {
