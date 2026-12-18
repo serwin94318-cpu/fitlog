@@ -27,7 +27,7 @@ export const SEED_EXERCISES = [
   E('cable_woodchop', '滑輪轉體伐木', '核心', 'weight_reps', '旋轉核心'),
   // 其他健身房動作（替代用）
   E('romanian_deadlift', '槓鈴羅馬尼亞硬舉', '重訓', 'weight_reps', '腿後側/下背'),
-  E('pull_up', '引體向上', '徒手', 'weight_reps', '背部/二頭肌'),
+  E('pull_up', '引體向上', '重訓', 'weight_reps', '背部/二頭肌'),
   E('seated_db_ohp', '坐姿啞鈴肩推', '重訓', 'weight_reps', '肩膀'),
   // 居家啞鈴循環
   E('db_goblet_squat', '啞鈴高腳杯深蹲', '重訓', 'weight_reps', '腿部/核心'),
@@ -191,7 +191,12 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 13;
+const DATA_VERSION = 14;
+
+// v14（使用者要求）：引體向上（用輔助機做）的分類從「徒手」改成「重訓」；使用者自己改成別的分類就不動
+function upgradeV14(n) {
+  return { ...n, exercises: n.exercises.map((e) => (e.id === 'pull_up' && e.category === '徒手' ? { ...e, category: '重訓' } : e)) };
+}
 
 // v13（使用者要求）：加入羽球專項的 4 個課表與需要的動作（NEW_BY_VERSION[13]，已經有的動作不會重複加）
 
@@ -310,6 +315,7 @@ export function migrate(d) {
   if (v < 10) res = upgradeV10(res);
   if (v < 11) res = upgradeV11(res);
   if (v < 12) res = upgradeV12(res);
+  if (v < 14) res = upgradeV14(res);
   return res;
 }
 
