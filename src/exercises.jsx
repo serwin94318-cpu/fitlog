@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library, StickyNote } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
-import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
+import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
 import { ChartCard } from './charts.jsx';
 
 export const CatTag = ({ c }) => (
@@ -110,7 +110,7 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
           <div className="flex flex-wrap gap-2">
             {EQUIPMENT.map((q) => <Chip key={q.value} active={equip === q.value} onClick={() => setF((x) => ({ ...x, equipment: q.value, step: undefined }))}>{q.label}</Chip>)}
           </div>
-          {equip !== 'bodyweight' && (
+          {!isNoLoad(equip) && (
             <div className="card mt-3 px-4 py-3 flex items-center justify-between">
               <div><div className="text-[16px]">每次加重</div><div className="text-[13px] text-muted">建議加重時一次加多少</div></div>
               <Stepper value={exStep({ ...f, equipment: equip })} step={0.5} min={0.5} max={20} fmt={(v) => `${v} kg`} onChange={set('step')} label="每次加重" />

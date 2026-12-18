@@ -14,7 +14,7 @@ import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
-  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL, reducedW,
+  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, SIDE_LABEL, reducedW,
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
@@ -359,7 +359,7 @@ function RoutineEditor({ open, initial, onClose }) {
                   <Stepper value={x.defaultDuration || 30} min={5} max={600} step={15} fmt={fmtSec} onChange={(v) => upd(i, 'defaultDuration', v)} label="每組秒數" />
                 </div>
               )}
-              {ex && ex.trackingType !== 'time' && exEquip(ex) !== 'bodyweight' && (
+              {ex && ex.trackingType !== 'time' && !isNoLoad(exEquip(ex)) && (
                 <div className="mt-2 bg-bg rounded-xl border border-line px-3">
                   <Toggle checked={!!x.autoWarmup} onChange={(v) => upd(i, 'autoWarmup', v)} label="開始時自動加熱身組"
                     hint={exEquip(ex) === 'barbell' ? '空槓 ×10、50% ×5、70% ×3（依這次建議的重量）' : '50% ×10、70% ×5（依這次建議的重量）'} />
@@ -685,7 +685,7 @@ export function ActiveWorkout() {
           const gl = groupLabels[it.key];
           const sug = sugMap[it.key];
           const nos = setNumbers(it.sets);
-          const canWarm = !isTime && exEquip(ex) !== 'bodyweight' && !ex.assisted;
+          const canWarm = !isTime && !isNoLoad(exEquip(ex)) && !ex.assisted;
           return (
             <div key={it.key} className={cx('card overflow-hidden', gl && !gl.last ? 'mb-1.5' : 'mb-3', gl ? 'border-blue/50' : allDone && 'border-accent/40')}>
               <div className="flex items-start gap-2 p-3 pb-2">

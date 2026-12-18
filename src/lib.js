@@ -78,13 +78,16 @@ export const EQUIPMENT = [
   { value: 'dumbbell', label: '啞鈴', step: 2 },
   { value: 'machine', label: '器械／滑輪', step: 5 },
   { value: 'bodyweight', label: '徒手', step: 0 },
+  { value: 'band', label: '彈力帶', step: 0 },
   { value: 'other', label: '其他', step: 2.5 },
 ];
 export const guessEquipment = (name = '') =>
-  /槓鈴/.test(name) ? 'barbell' : /啞鈴/.test(name) ? 'dumbbell'
+  /彈力帶|彈力繩/.test(name) ? 'band' : /槓鈴/.test(name) ? 'barbell' : /啞鈴/.test(name) ? 'dumbbell'
     : /滑輪|器械|機|划船|下拉|face pull/i.test(name) ? 'machine'
     : /徒手|引體|伏地|平板|棒式/.test(name) ? 'bodyweight' : 'other';
 export const exEquip = (ex) => ex?.equipment || guessEquipment(ex?.name);
+// 徒手、彈力帶這類不能加公斤的器材：進步改成加次數，也不產生熱身組
+export const isNoLoad = (eq) => EQUIPMENT.find((e) => e.value === eq)?.step === 0;
 export const exStep = (ex) => ex?.step ?? (ex?.assisted && exEquip(ex) === 'bodyweight' ? 5 : EQUIPMENT.find((e) => e.value === exEquip(ex))?.step ?? 2.5);
 // 輔助減到下一個整數格：30 → 25；不在格子上的 32.5 → 30
 const nextDown = (w, step) => Math.max(0, Math.round(Math.floor((w - 1e-6) / step) * step * 100) / 100);
@@ -150,7 +153,7 @@ export function suggestSet(sug, p) {
 // 槓鈴：空槓 ×10、50% ×5、70% ×3；其他器材：50% ×10、70% ×5（太輕或重複的就略過）
 export function warmupSets(workKg, ex, barKg = 20) {
   const eq = exEquip(ex), step = exStep(ex) || 2.5;
-  if (!(workKg > 0) || eq === 'bodyweight' || ex?.assisted) return [];
+  if (!(workKg > 0) || isNoLoad(eq) || ex?.assisted) return [];
   const plan = eq === 'barbell' ? [[barKg, 10, true], [0.5, 5], [0.7, 3]] : [[0.5, 10], [0.7, 5]];
   const out = [];
   for (const [p, reps, abs] of plan) {
