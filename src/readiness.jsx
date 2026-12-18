@@ -5,10 +5,11 @@ import { READINESS_ITEMS, readinessScore, readinessAdvice, MATCH_TEXT } from './
 
 // 開始訓練前：狀態檢查（睡眠、精神體力、肌肉痠痛，1～5 分，5 分最好）＋比賽提醒
 // ask：要不要問三題；match：matchPhase() 的結果（比賽週才會傳）
-export function ReadinessSheet({ title, ask = true, match, onStart, onClose }) {
+// light：固定輕量的課表（賽前啟動），不提供減量與跳過腿部
+export function ReadinessSheet({ title, ask = true, match, light = false, onStart, onClose }) {
   const [v, setV] = useState({});
-  const matchWeek = !!match && ['day', 'taper', 'week'].includes(match.phase);
-  const nearMatch = !!match && ['day', 'taper'].includes(match.phase);
+  const matchWeek = !light && !!match && ['day', 'taper', 'week'].includes(match.phase);
+  const nearMatch = !light && !!match && ['day', 'taper'].includes(match.phase);
   const [reduce, setReduce] = useState(matchWeek);
   const [skipLegs, setSkipLegs] = useState(nearMatch);
   const done = !ask || READINESS_ITEMS.every((x) => v[x.id]);
@@ -16,12 +17,13 @@ export function ReadinessSheet({ title, ask = true, match, onStart, onClose }) {
   const lv = adv?.level ?? null;
   const [was, setWas] = useState(null);
   if (lv !== was) { setWas(lv); if (lv === 'low') setReduce(true); }
-  const showReduce = matchWeek || (adv && adv.level !== 'high');
+  const showReduce = !light && (matchWeek || (adv && adv.level !== 'high'));
   const mt = match?.phase && MATCH_TEXT[match.phase];
   return (
     <Sheet open onClose={onClose} title={ask ? '今天狀態如何？' : '開始訓練'} full={false}
       action={<button id="ready-skip" className="btn btn-ghost h-10 px-4 text-[14px]" onClick={() => onStart(null, false, false)}>略過</button>}>
       <div className="text-[13px] text-muted -mt-1 mb-3">{title}{ask ? ' · 1 分最差、5 分最好' : ''}</div>
+      {light && <div id="ready-light" className="text-[13px] text-muted -mt-1 mb-3">這是固定輕量的課表，照課表做就好，不會減量或跳過動作。</div>}
       {mt && (
         <div id="ready-match" className={cx('rounded-2xl border p-3 mb-4 text-[14px] leading-relaxed', nearMatch ? 'border-orange-400/60 bg-orange-400/10' : 'border-orange-400/30 bg-orange-400/5')}>
           <div className="font-semibold flex items-center gap-1.5"><Trophy size={16} className="text-orange-400" /> {match.match.name} · {match.days === 0 ? '今天' : `${match.days} 天後`} · {mt.title}</div>

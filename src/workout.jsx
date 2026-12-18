@@ -14,7 +14,7 @@ import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
-  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, SIDE_LABEL, reducedW,
+  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, SIDE_LABEL, reducedW, parseRepRange, stretchIdsOf, isGoalLog,
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
@@ -39,10 +39,11 @@ export const buildWorkout = (routine, settings, ctx = {}) => {
     startedAt: Date.now(),
     unit: settings.unit,
     rest: null,
+    ...(routine?.light ? { light: true } : {}), // 固定輕量：不給進步建議、次數照課表
     items: routine ? routine.exercises.map((x) => {
       const it = { ...makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || ''), ssNext: !!x.ssNext };
       const ex = exMap[x.exerciseId];
-      if (x.autoWarmup && ex && ex.trackingType !== 'time') {
+      if (x.autoWarmup && !routine.light && ex && ex.trackingType !== 'time') {
         const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex), ex.assisted);
         const top = sug?.newW || 0;
         const ws = warmupSets(ctx.reduce ? reducedW(top, exStep(ex)) : top, ex, settings.barWeight ?? 20);
@@ -110,6 +111,7 @@ export function WorkoutTab() {
   const [ready, setReady] = useState(null); // { routine, match, ask }
   const [matchOpen, setMatchOpen] = useState(false);
   const startWithReadiness = (r, reduce, skipLegs) => {
+    if (ready.routine?.light) { reduce = false; skipLegs = false; } // 固定輕量的課表（賽前啟動）照原樣做
     const w = buildWorkout(ready.routine, settings, { logs, exercises, reduce });
     if (skipLegs) {
       const n = w.items.length;
@@ -128,7 +130,7 @@ export function WorkoutTab() {
     setReady(null);
     setActive({ ...w, ...(r ? { readiness: { ...r } } : {}), ...(reduce ? { reduced: true } : {}), ...(ready.match ? { match: { name: ready.match.match.name, days: ready.match.days, phase: ready.match.phase } } : {}) });
   };
-  const goal = weekGoalStats(logs, settings.weeklyGoal ?? 2);
+  const goal = weekGoalStats(logs, settings.weeklyGoal ?? 2, Date.now(), exercises);
 
   const age = backupAge(settings, logs);
   const showBackup = needsBackupReminder(settings, logs);
@@ -145,9 +147,10 @@ export function WorkoutTab() {
     const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
     const from = ymd(mon);
     const ls = logs.filter((l) => l.date >= from);
+    const stretch = stretchIdsOf(exercises);
     const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); return ymd(x); });
-    return { count: ls.length, secs: ls.reduce((a, l) => a + l.durationSeconds, 0), vol: ls.reduce((a, l) => a + logVolume(l), 0), days, has: new Set(ls.filter((l) => l.mode !== 'sport').map((l) => l.date)), sport: new Set(ls.filter((l) => l.mode === 'sport').map((l) => l.date)) };
-  }, [logs]);
+    return { count: ls.length, secs: ls.reduce((a, l) => a + l.durationSeconds, 0), vol: ls.reduce((a, l) => a + logVolume(l), 0), days, has: new Set(ls.filter((l) => isGoalLog(l, stretch)).map((l) => l.date)), sport: new Set(ls.filter((l) => l.mode === 'sport').map((l) => l.date)) };
+  }, [logs, exercises]);
   const today = ymd();
   const hour = new Date().getHours();
   const hello = hour < 11 ? '早安' : hour < 18 ? '午安' : '晚安';
@@ -294,7 +297,7 @@ export function WorkoutTab() {
       </Sheet>
       <HiitSetup open={hiitOpen} onClose={() => setHiitOpen(false)} />
       <BackfillSetup open={bfOpen} onClose={() => setBfOpen(false)} />
-      {ready && <ReadinessSheet title={ready.routine?.name || '空白訓練'} ask={ready.ask} match={ready.match} onClose={() => setReady(null)} onStart={startWithReadiness} />}
+      {ready && <ReadinessSheet title={ready.routine?.name || '空白訓練'} ask={ready.ask} match={ready.match} light={!!ready.routine?.light} onClose={() => setReady(null)} onStart={startWithReadiness} />}
       <RoutineEditor open={!!edit} initial={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />
     </div>
   );
@@ -313,7 +316,8 @@ function RoutineEditor({ open, initial, onClose }) {
   const remove = (i) => setR((x) => ({ ...x, exercises: x.exercises.filter((_, j) => j !== i) }));
   const save = () => {
     if (!r.name.trim()) return notify('請輸入課表名稱', 'err');
-    saveRoutine({ ...r, name: r.name.trim(), id: r.id || uid('rt') });
+    const exs = r.exercises.map((x, j, a) => (j === a.length - 1 && x.ssNext ? { ...x, ssNext: false } : x)); // 最後一個動作後面沒有東西可以串
+    saveRoutine({ ...r, exercises: exs, name: r.name.trim(), id: r.id || uid('rt') });
     notify(initial ? '課表已更新' : '課表已建立');
     onClose();
   };
@@ -322,6 +326,9 @@ function RoutineEditor({ open, initial, onClose }) {
       action={<button className="btn btn-primary h-10 px-5" onClick={save}>儲存</button>}>
       <label className="lbl">課表名稱</label>
       <input className="inp text-left" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="例如：健身房上肢日" />
+      <div className="card px-4 mt-3">
+        <Toggle checked={!!r.light} onChange={(v) => setR({ ...r, light: v })} label="固定輕量" hint="照課表的目標次數做，不給加重建議；賽前也不會被減量或跳過動作（例如賽前啟動）" />
+      </div>
       <div className="lbl mt-5">動作（{r.exercises.length}）</div>
       <div className="space-y-2">
         {r.exercises.map((x, i) => {
@@ -407,7 +414,7 @@ export function ActiveWorkout() {
     if (!b || !s.completed || s.isWarmup) return false;
     if (type === 'time') return (num(s.duration) || 0) > b.dur && b.dur > 0;
     const w = num(s.weight) != null ? fromUnit(num(s.weight), unit) : 0;
-    if (exMap[it.exerciseId]?.assisted) return Number.isFinite(b.a) && (num(s.reps) || 0) > 0 && w < b.a - 1e-6; // 輔助更少就是 PR
+    if (exMap[it.exerciseId]?.assisted) return Number.isFinite(b.a) && num(s.weight) != null && (num(s.reps) || 0) > 0 && w < b.a - 1e-6; // 輔助更少就是 PR
     if (w > 0) return b.w > 0 && w > b.w + 1e-6;
     return b.w === 0 && b.reps > 0 && (num(s.reps) || 0) > b.reps;
   };
@@ -451,22 +458,26 @@ export function ActiveWorkout() {
   // 漸進超負荷建議（編輯舊紀錄時不顯示）
   const sugMap = useMemo(() => {
     const m = {};
-    if (active.edit) return m;
+    if (active.edit || active.light) return m;
     active.items.forEach((it) => {
       const ex = exMap[it.exerciseId];
       if (ex && ex.trackingType !== 'time') m[it.key] = suggestNext(prevMap[it.exerciseId]?.record, it.targetReps, exStep(ex), ex.assisted);
     });
     return m;
-  }, [active.items, active.edit, exMap, prevMap]);
+  }, [active.items, active.edit, active.light, exMap, prevMap]);
+  // 計時動作的秒數：固定輕量的課表照課表設定，其他用上次的
+  const durOf = (it, p) => (active.light && it.defaultDuration) || p?.duration || it.defaultDuration || 30;
   // 某一組沒填時要用的數值：正式組優先用建議值，否則用上次
   const fillFor = (it, idx) => {
     const p = prevFor(it, idx);
     const cur = it.sets[idx];
+    // 固定輕量的課表（賽前啟動）：不推進，次數照課表目標（不被其他課表做的次數帶著走）
+    if (active.light && !cur?.isWarmup) { const lo = parseRepRange(it.targetReps)?.[0]; return lo ? { ...(p || {}), reps: lo } : p; }
     const g = !cur?.isWarmup && cur?.kind !== 'drop' && suggestSet(sugMap[it.key], p);
     const res = g ? { ...g, sug: true } : p;
     // 狀態差選了減量：正式組的建議重量降約 10%（輔助動作改成多一格輔助）
     const ex = exMap[it.exerciseId];
-    if (active.reduced && res?.weight && !cur?.isWarmup) return { ...res, weight: reducedW(res.weight, exStep(ex), ex?.assisted), sug: true };
+    if (active.reduced && res?.weight != null && res.weight !== '' && (res.weight > 0 || ex?.assisted) && !cur?.isWarmup) return { ...res, weight: reducedW(res.weight, exStep(ex), ex?.assisted), sug: true };
     return res;
   };
 
@@ -524,9 +535,9 @@ export function ActiveWorkout() {
     if (s.completed) return updSet(it.key, s.id, { completed: false });
     const p = { completed: true, ...extra };
     if (ex?.trackingType === 'time') {
-      if (p.duration == null && s.duration === '') p.duration = String(prev?.duration || it.defaultDuration || 30);
+      if (p.duration == null && s.duration === '') p.duration = String(durOf(it, prev));
     } else {
-      if (s.weight === '' && prev?.weight) p.weight = String(round1(toUnit(prev.weight, unit)));
+      if (s.weight === '' && prev?.weight != null && prev.weight !== '' && (prev.weight > 0 || ex?.assisted)) p.weight = String(round1(toUnit(prev.weight, unit))); // 輔助 0 kg 也要存成 0，不是空白
       if (s.reps === '') {
         if (prev?.reps) p.reps = String(prev.reps);
         else return notify('請先輸入次數', 'err');
@@ -541,7 +552,7 @@ export function ActiveWorkout() {
   const startTimer = (it, s, idx, mode) => {
     unlockAudio();
     const prev = prevFor(it, idx);
-    const target = num(s.duration) || prev?.duration || it.defaultDuration || 30;
+    const target = num(s.duration) || durOf(it, prev);
     update((a) => ({ ...a, rest: null }));
     lastBeep.current = null;
     setTimer({ key: it.key, setId: s.id, idx, mode, startAt: Date.now(), target });
@@ -757,11 +768,11 @@ export function ActiveWorkout() {
                         : s.completed && s.rpe ? <span className="text-[13px] font-semibold tabular-nums">RPE {s.rpe}</span>
                         : <span className="text-[13px] text-muted truncate tabular-nums">{p ? setText(p, ex.trackingType, unit, { rpe: false }) : s.isWarmup ? '熱身' : '—'}</span>}
                       {isTime ? (
-                        <input className="inp inp-set" inputMode="numeric" placeholder={String(p?.duration || it.defaultDuration || 30)} value={s.duration}
+                        <input className="inp inp-set" inputMode="numeric" placeholder={String(durOf(it, p))} value={s.duration}
                           disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { duration: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組秒數`} />
                       ) : (
                         <>
-                          <input className={cx('inp inp-set', f?.sug && 'placeholder:text-accent/70')} inputMode="decimal" placeholder={f?.weight ? fmtW(f.weight, unit) : '0'} value={s.weight}
+                          <input className={cx('inp inp-set', f?.sug && 'placeholder:text-accent/70')} inputMode="decimal" placeholder={f?.weight != null && f.weight !== '' && (f.weight > 0 || ex.assisted) ? fmtW(f.weight, unit) : '0'} value={s.weight}
                             disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { weight: e.target.value.replace(/[^\d.,]/g, '') })} aria-label={`第${idx + 1}組重量`} />
                           <input className={cx('inp inp-set', f?.sug && 'placeholder:text-accent/70')} inputMode="numeric" placeholder={f?.reps ? String(f.reps) : '次'} value={s.reps}
                             disabled={s.completed && !active.backfill} onChange={(e) => updSet(it.key, s.id, { reps: e.target.value.replace(/[^\d]/g, '') })} aria-label={`第${idx + 1}組次數`} />

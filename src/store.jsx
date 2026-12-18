@@ -60,7 +60,7 @@ export const SEED_EXERCISES = [
   { ...E('band_external_rotation', '彈力帶肩外旋', '重訓', 'weight_reps', '後三角（肩外旋）'), equipment: 'band' },
   { ...E('prone_ytw', '俯臥 Y-T-W 舉', '徒手', 'weight_reps', '上背/後三角'), equipment: 'bodyweight' },
   { ...E('band_pull_apart', '彈力帶拉開', '重訓', 'weight_reps', '後三角/上背'), equipment: 'band' },
-  { ...E('side_lying_db_er', '側臥啞鈴外旋', '重訓', 'weight_reps', '後三角（肩外旋）'), step: 1 }, // 很輕的啞鈴，每次加 1 kg
+  { ...E('side_lying_db_er', '側臥啞鈴外旋', '重訓', 'weight_reps', '後三角（肩外旋）'), step: 1, note: '2～3 kg 為主，手肘貼著身體，動作穩定、不要用身體甩' }, // 很輕的啞鈴，每次加 1 kg
   { ...E('squat_jump', '蹲跳', '徒手', 'weight_reps', '腿部/臀部'), equipment: 'bodyweight' },
   { ...E('skater_jump', '側向滑冰跳', '徒手', 'weight_reps', '臀部/腿部'), equipment: 'bodyweight' },
   { ...E('split_jump', '弓步交換跳', '徒手', 'weight_reps', '腿部/臀部'), equipment: 'bodyweight' },
@@ -69,8 +69,12 @@ export const SEED_EXERCISES = [
   E('walking_lunge_twist', '弓步走＋轉體', '伸展', 'time', '髖部/胸椎（動態）'),
   E('calf_stretch', '靠牆小腿伸展', '伸展', 'time', '小腿/跟腱'),
   E('pigeon_stretch', '鴿式伸展', '伸展', 'time', '臀部/梨狀肌'),
-  E('sleeper_stretch', '側躺肩後伸展（Sleeper）', '伸展', 'time', '後肩'),
   E('open_book', '側躺開書式', '伸展', 'time', '胸椎/胸口'),
+  // v15：腿後勾（Day A 補後側鏈）；伸展換掉 sleeper、補腿後側與前臂
+  E('seated_leg_curl', '坐姿腿後勾（器械）', '重訓', 'weight_reps', '腿後側'),
+  E('cross_body_stretch', '抱臂肩後伸展', '伸展', 'time', '後肩'),
+  E('hamstring_stretch', '坐姿腿後側伸展', '伸展', 'time', '腿後側'),
+  E('forearm_stretch', '前臂伸展（掌心朝上、朝下各一次）', '伸展', 'time', '前臂'),
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註 }]
@@ -83,21 +87,23 @@ const R = (id, name, list) => ({
   })),
 });
 export const SEED_ROUTINES = [
+  // v15（使用者要求）：二頭彎舉移到多關節動作之後；Day A 加腿後勾；引體向上目標 8~15 下
   R('rt_gym_day_a', '週一｜健身房 Day A', [
-    ['barbell_curl', 3, 60],
     ['barbell_squat', 4, 90, { target: '6~8 下' }],
     ['bulgarian_split_squat', 3, 60, { target: '每邊 8~12 下' }],
+    ['seated_leg_curl', 3, 60, { target: '10~12 下' }],
     ['seated_cable_row', 3, 90, { target: '10~12 下' }],
     ['single_arm_db_bench', 3, 60, { target: '每邊 8~12 下' }],
+    ['barbell_curl', 3, 60],
     ['standing_calf_raise', 3, 60, { target: '15 下 · 可改徒手/啞鈴' }],
   ]),
   R('rt_gym_day_b', '週四｜健身房 Day B', [
-    ['barbell_curl', 3, 60],
     ['barbell_lunge', 3, 60, { target: '每邊 8~12 下 · 可改啞鈴版' }],
-    ['pull_up', 4, 90, { target: '8~12 下' }],
+    ['pull_up', 4, 90, { target: '8~15 下' }],
     ['seated_sa_db_ohp', 3, 60, { target: '每邊 8~12 下' }],
     ['db_romanian_deadlift', 3, 90, { target: '10 下' }],
     ['cable_face_pull', 3, 60, { target: '15 下' }],
+    ['barbell_curl', 3, 60],
     ['cable_woodchop', 3, 45, { target: '每邊 12~15 下' }],
   ]),
   R('rt_home_db_circuit', '居家啞鈴循環', [
@@ -116,43 +122,46 @@ export const SEED_ROUTINES = [
   ]),
   // ---- 羽球專項（v13）----
   // 肩膀保養：殺球、高遠球都靠肩外旋減速，練後肩與上背降低肩傷；在家用彈力帶與輕啞鈴，一週 2～3 次
-  R('rt_shoulder_care', '羽球肩膀保養（10 分鐘）', [
+  { light: true, ...R('rt_shoulder_care', '羽球肩膀保養（10 分鐘）', [
     ['band_external_rotation', 2, 30, { target: '每邊 15 下' }],
     ['prone_ytw', 2, 30, { target: 'Y、T、W 各 8 下' }],
     ['band_pull_apart', 2, 30, { target: '15~20 下' }],
     ['side_lying_db_er', 2, 30, { target: '每邊 12~15 下' }],
-  ]),
+  ]) }, // 保養動作固定輕量：照課表次數、不建議加重
   // 爆發與步法：每下都要全力、品質優先，組間休息足；比賽前 2 天內不要做
   R('rt_badminton_power', '羽球爆發與步法', [
     ['jumping_jack', 1, 30, { duration: 120, target: '熱身 2 分鐘' }],
     ['squat_jump', 4, 90, { target: '5 下 · 每下全力跳' }],
-    ['skater_jump', 3, 60, { target: '每邊 6 下' }],
-    ['split_jump', 3, 60, { target: '每邊 5 下' }],
-    ['footwork_shadow', 6, 40, { duration: 30, target: '六個角落全力移動' }],
+    ['skater_jump', 3, 90, { target: '每邊 6 下' }],
+    ['split_jump', 3, 90, { target: '每邊 5 下' }],
+    ['footwork_shadow', 6, 45, { duration: 15, target: '六個角落全速移動' }],
   ]),
-  // 賽前啟動：比賽當天或前一天，讓身體醒過來但不累
-  R('rt_match_primer', '賽前啟動（15 分鐘）', [
+  // 賽前啟動：比賽當天或前一天，讓身體醒過來但不累；固定輕量（不推進次數、賽前不刪動作）
+  { light: true, ...R('rt_match_primer', '賽前啟動（15 分鐘）', [
     ['jumping_jack', 1, 15, { duration: 120 }],
     ['walking_lunge_twist', 1, 15, { duration: 60 }],
     ['band_external_rotation', 1, 15, { target: '每邊 10 下 · 輕' }],
     ['squat_jump', 2, 60, { target: '3 下 · 輕快不要累' }],
     ['footwork_shadow', 4, 30, { duration: 20, target: '步法節奏 20 秒' }],
-  ]),
-  // 打完球恢復伸展：小腿、髖、臀、後肩、胸椎
+  ]) },
+  // 打完球恢復伸展：小腿、腿後側、髖、臀、後肩、胸椎、前臂
   R('rt_post_badminton_stretch', '打完球恢復伸展', [
     ['calf_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
+    ['hamstring_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
     ['hip_flexor_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
     ['pigeon_stretch', 2, 10, { duration: 60, target: '左右各 60 秒' }],
-    ['sleeper_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
+    ['cross_body_stretch', 2, 10, { duration: 45, target: '左右各 45 秒（打球那隻手可以多做）' }],
     ['open_book', 2, 10, { duration: 45, target: '左右各 45 秒' }],
+    ['forearm_stretch', 2, 10, { duration: 30, target: '左右各 30 秒' }],
     ['child_pose', 1, 0, { duration: 90 }],
   ]),
 ];
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  15: { exercises: ['seated_leg_curl', 'cross_body_stretch', 'hamstring_stretch', 'forearm_stretch'], routines: [] },
   13: {
-    exercises: ['band_external_rotation', 'prone_ytw', 'band_pull_apart', 'side_lying_db_er', 'squat_jump', 'skater_jump', 'split_jump', 'footwork_shadow', 'jumping_jack', 'walking_lunge_twist', 'calf_stretch', 'pigeon_stretch', 'sleeper_stretch', 'open_book', 'hip_flexor_stretch', 'child_pose'],
+    exercises: ['band_external_rotation', 'prone_ytw', 'band_pull_apart', 'side_lying_db_er', 'squat_jump', 'skater_jump', 'split_jump', 'footwork_shadow', 'jumping_jack', 'walking_lunge_twist', 'calf_stretch', 'pigeon_stretch', 'open_book', 'hip_flexor_stretch', 'child_pose'],
     routines: ['rt_shoulder_care', 'rt_badminton_power', 'rt_match_primer', 'rt_post_badminton_stretch'],
   },
   12: { exercises: ['pull_up'], routines: [] },
@@ -191,7 +200,54 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 14;
+const DATA_VERSION = 15;
+
+// v15（使用者要求，依 Gemini 審查）：
+// - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
+// - 羽球爆發：滑冰跳、弓步跳休息 60 → 90 秒；六點步法 30 秒／休 40 → 15 秒／休 45
+// - 打完球伸展：側躺肩後伸展換成抱臂肩後伸展，補腿後側與前臂伸展
+// - 賽前啟動、肩膀保養標成固定輕量；側臥啞鈴外旋加上固定備註
+// 只改還是預設值的部分；使用者自己改過的（例如動了彎舉的位置、設了超級組）就不動
+const insertAfter = (list, afterId, item) => {
+  let i = list.findIndex((x) => x.exerciseId === afterId);
+  if (i < 0) i = list.length - 1;
+  while (i < list.length - 1 && list[i].ssNext) i++; // 不拆開超級組
+  const head = list.slice(0, i + 1);
+  // 最後一個動作殘留的超級組標記，不能把新加的動作串進去
+  if (i === list.length - 1 && head[i]?.ssNext) head[i] = { ...head[i], ssNext: false };
+  return [...head, item, ...list.slice(i + 1)];
+};
+const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
+const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+function upgradeV15(n) {
+  const routines = n.routines.map((r) => {
+    let ex = r.exercises;
+    if (r.id === 'rt_gym_day_a') {
+      ex = moveCurlBack(ex, 'single_arm_db_bench');
+      if (!hasEx(ex, 'seated_leg_curl')) ex = insertAfter(ex, 'bulgarian_split_squat', { exerciseId: 'seated_leg_curl', defaultSets: 3, defaultRestSeconds: 60, targetReps: '10~12 下' });
+    }
+    if (r.id === 'rt_gym_day_b') {
+      ex = moveCurlBack(ex, 'cable_face_pull');
+      ex = ex.map((x) => (x.exerciseId === 'pull_up' && x.targetReps === '8~12 下' ? { ...x, targetReps: '8~15 下' } : x));
+    }
+    if (r.id === 'rt_badminton_power') {
+      ex = ex.map((x) => {
+        if (['skater_jump', 'split_jump'].includes(x.exerciseId) && x.defaultRestSeconds === 60) return { ...x, defaultRestSeconds: 90 };
+        if (x.exerciseId === 'footwork_shadow' && x.defaultDuration === 30 && x.defaultRestSeconds === 40) return { ...x, defaultDuration: 15, defaultRestSeconds: 45, targetReps: '六個角落全速移動' };
+        return x;
+      });
+    }
+    if (r.id === 'rt_post_badminton_stretch') {
+      ex = ex.map((x) => (x.exerciseId === 'sleeper_stretch' ? { ...x, exerciseId: 'cross_body_stretch', targetReps: '左右各 45 秒（打球那隻手可以多做）' } : x));
+      if (!hasEx(ex, 'hamstring_stretch')) ex = insertAfter(ex, 'calf_stretch', { exerciseId: 'hamstring_stretch', defaultSets: 2, defaultRestSeconds: 10, defaultDuration: 45, targetReps: '左右各 45 秒' });
+      if (!hasEx(ex, 'forearm_stretch')) ex = insertAfter(ex, 'open_book', { exerciseId: 'forearm_stretch', defaultSets: 2, defaultRestSeconds: 10, defaultDuration: 30, targetReps: '左右各 30 秒' });
+    }
+    const out = ex === r.exercises ? r : { ...r, exercises: ex };
+    return ['rt_match_primer', 'rt_shoulder_care'].includes(r.id) && r.light === undefined ? { ...out, light: true } : out;
+  });
+  const exercises = n.exercises.map((e) => (e.id === 'side_lying_db_er' && !e.note ? { ...e, note: '2～3 kg 為主，手肘貼著身體，動作穩定、不要用身體甩' } : e));
+  return { ...n, routines, exercises };
+}
 
 // v14（使用者要求）：引體向上（用輔助機做）的分類從「徒手」改成「重訓」；使用者自己改成別的分類就不動
 function upgradeV14(n) {
@@ -212,7 +268,7 @@ function upgradeV12(n) {
 }
 
 // v11（使用者要求）：引體向上是用輔助機做的，重量越大越輕鬆；名稱有「輔助」的動作也一起標上（使用者自己設過的不動）
-const isAssistedEx = (e) => e.trackingType === 'weight_reps' && e.assisted === undefined && (e.id === 'pull_up' || /輔助/.test(e.name || ''));
+const isAssistedEx = (e) => e.trackingType === 'weight_reps' && e.assisted === undefined && (e.id === 'pull_up' || (/輔助/.test(e.name || '') && ['machine', 'bodyweight'].includes(exEquip(e))));
 function upgradeV11(n) {
   const exercises = n.exercises.map((e) => (isAssistedEx(e) ? { ...e, assisted: true, ...(exEquip(e) === 'bodyweight' ? { equipment: 'machine' } : {}) } : e));
   return { ...n, exercises, logs: markAssisted(n.logs, exercises) };
@@ -316,6 +372,7 @@ export function migrate(d) {
   if (v < 11) res = upgradeV11(res);
   if (v < 12) res = upgradeV12(res);
   if (v < 14) res = upgradeV14(res);
+  if (v < 15) res = upgradeV15(res);
   return res;
 }
 

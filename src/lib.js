@@ -95,9 +95,14 @@ const nextDown = (w, step) => Math.max(0, Math.round(Math.floor((w - 1e-6) / ste
 const nextUp = (w, step) => Math.round(Math.ceil((w + 1e-6) / step) * step * 100) / 100;
 const roundTo = (v, step) => Math.round((step > 0 ? Math.round(v / step) * step : v) * 100) / 100;
 // 狀態差選了減量：重量降約 10%，再對齊加重單位（徒手的單位是 0，就不對齊）；輔助動作改成多一格輔助
-export const reducedW = (w, step, assisted) => (assisted
-  ? Math.round((step > 0 ? w + step : w * 1.1) * 100) / 100
-  : Math.max(0, roundTo(w * 0.9, step)));
+export const reducedW = (w, step, assisted) => {
+  if (assisted) return Math.round((step > 0 ? w + step : w * 1.1) * 100) / 100;
+  const r = Math.max(0, roundTo(w * 0.9, step));
+  // 輕的重量降 10% 再對齊會回到原重（例如啞鈴 10 kg → 9 → 10）：改成往下一格（10 → 8）；
+  // 再往下會變 0 就維持原重；不管怎樣都不會比原本重（例如 3 kg、每格 5 不會變 5）
+  if (step > 0 && r >= w - 1e-6) { const d = nextDown(w, step); return d > 0 ? d : Math.min(r, w); }
+  return Math.min(r, w);
+};
 
 // 從「8~12 下」「每邊 10-12」「15 下」這類文字讀出目標次數範圍
 export const parseRepRange = (t = '') => {
@@ -114,8 +119,11 @@ export function suggestNext(record, targetText, step, assisted = false) {
   if (!record || record.trackingType === 'time') return null;
   const sets = record.sets.filter((s) => !s.isWarmup && s.kind !== 'drop' && (s.reps || 0) > 0);
   if (!sets.length) return null;
-  const W = assisted ? Math.min(...sets.map((s) => s.weight || 0)) : Math.max(0, ...sets.map((s) => s.weight || 0));
-  const top = sets.filter((s) => (s.weight || 0) === W);
+  // 輔助動作：重量空白的組不知道用了多少輔助，不拿來判斷（空白不等於 0 kg）
+  const known = assisted ? sets.filter((s) => s.weight != null && s.weight !== '') : sets;
+  if (!known.length) return null;
+  const W = assisted ? Math.min(...known.map((s) => +s.weight)) : Math.max(0, ...sets.map((s) => s.weight || 0));
+  const top = known.filter((s) => (s.weight || 0) === W);
   const range = parseRepRange(targetText);
   const rpes = top.map(setRpe).filter(Boolean);
   const maxRpe = rpes.length ? Math.max(...rpes) : null;
@@ -143,7 +151,7 @@ export const sugLabel = (sug, unit) => {
 };
 // 依建議算出某一組要填的重量與次數（p 是上次對應的那一組）；比較輕的下降組維持上次
 export function suggestSet(sug, p) {
-  if (!sug || !p || p.isWarmup || p.kind === 'drop' || (p.weight || 0) !== sug.W) return null;
+  if (!sug || !p || p.isWarmup || p.kind === 'drop' || (sug.assisted && p.weight == null) || (p.weight || 0) !== sug.W) return null;
   if (sug.kind === 'up') return { weight: sug.newW, reps: sug.lo ?? p.reps };
   if (sug.kind === 'reps') return { weight: sug.W, reps: sug.hi && sug.W > 0 ? Math.min((p.reps || 0) + 1, sug.hi) : (p.reps || 0) + 1 };
   return { weight: sug.W, reps: sug.lo && (p.reps || 0) < sug.lo ? sug.lo : p.reps };
@@ -221,12 +229,14 @@ export function exerciseSessions(logs, exId) {
     if (!sets.length) continue;
     let best = null;
     // 最好的一組：一般動作看最重，輔助動作看輔助最少；一樣時看次數
+    // 輔助動作只看有填輔助重量、而且有做到次數的組
+    const aSets = r.assisted ? sets.filter((s) => s.weight != null && (s.reps || 0) > 0) : sets;
     const better = (s, b) => (r.assisted ? (s.weight || 0) < (b.weight || 0) : (s.weight || 0) > (b.weight || 0)) || ((s.weight || 0) === (b.weight || 0) && (s.reps || 0) > (b.reps || 0));
-    sets.forEach((s) => { if (!best || better(s, best)) best = s; });
+    (aSets.length ? aSets : sets).forEach((s) => { if (!best || better(s, best)) best = s; });
     out.push({
       x: l.startedAt, log: l, record: r, best,
       maxW: Math.max(0, ...sets.map((s) => s.weight || 0)),
-      minA: Math.min(...sets.map((s) => s.weight || 0)), // 輔助動作：最少的輔助
+      minA: aSets.length ? Math.min(...aSets.map((s) => s.weight)) : null, // 輔助動作：最少的輔助（沒有有效的組就是 null）
       e1rm: Math.max(0, ...sets.map((s) => e1rm(s.weight, s.reps))),
       volume: sets.reduce((a, s) => a + setVolume(r, s), 0),
       maxReps: Math.max(0, ...sets.map((s) => s.reps || 0)),
@@ -249,7 +259,7 @@ export function bestByExercise(logs) {
     b.e = Math.max(b.e, e1rm(s.weight, s.reps));
     b.reps = Math.max(b.reps, s.reps || 0);
     b.dur = Math.max(b.dur, s.duration || 0);
-    if (r.assisted && (s.reps || 0) > 0) b.a = Math.min(b.a ?? Infinity, s.weight || 0); // 輔助動作：做過的最少輔助
+    if (r.assisted && (s.reps || 0) > 0 && s.weight != null) b.a = Math.min(b.a ?? Infinity, s.weight); // 輔助動作：做過的最少輔助
   })));
   return m;
 }
@@ -271,9 +281,13 @@ export function readinessAdvice(r) {
 // ---------- 每週目標與連續週數 ----------
 const mondayYmd = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); };
 // 以「訓練天數」計算（同一天練兩次算一天）
-export function weekGoalStats(logs, goal, now = Date.now()) {
+// 每週目標只算訓練：羽球不算，只有伸展動作的紀錄（例如打完球伸展）也不算；首頁本週日曆也用同一套
+export const stretchIdsOf = (exercises = []) => new Set(exercises.filter((e) => e.category === '伸展').map((e) => e.id));
+export const isGoalLog = (l, stretch) => l.mode !== 'sport' && !(l.records.length && l.records.every((r) => stretch.has(r.exerciseId)));
+export function weekGoalStats(logs, goal, now = Date.now(), exercises = []) {
   const days = new Map(); // 週一 → Set(日期)
-  logs = logs.filter((l) => l.mode !== 'sport'); // 每週目標只算重訓
+  const stretch = stretchIdsOf(exercises);
+  logs = logs.filter((l) => isGoalLog(l, stretch));
   logs.forEach((l) => { const k = mondayYmd(l.startedAt); if (!days.has(k)) days.set(k, new Set()); days.get(k).add(l.date); });
   const n = (k) => days.get(k)?.size || 0;
   const cur = mondayYmd(now);
@@ -364,7 +378,8 @@ export const MATCH_TEXT = {
   after: { title: '比賽隔天', text: '以恢復為主：散步、伸展、輕鬆騎車都好，明天再恢復正常訓練。' },
 };
 // 腿部動作（賽前 1～2 天建議跳過）
-export const isLegExercise = (ex) => /腿|臀|小腿/.test(ex?.targetMuscle || '') && ex?.trackingType !== 'time';
+// 賽前要跳過的腿部動作：目標肌群寫到下肢的都算，計時的步法也算；伸展與核心（例如躺床抬臀）不算
+export const isLegExercise = (ex) => /腿|臀|小腿|股四|膕|下肢|步法/.test(ex?.targetMuscle || '') && !['伸展', '核心'].includes(ex?.category);
 
 // ---------- 肌群熱力圖 ----------
 export const MUSCLE_REGIONS = [

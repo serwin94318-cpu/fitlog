@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library, StickyNote } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
-import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
+import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, guessEquipment, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
 import { ChartCard } from './charts.jsx';
 
 export const CatTag = ({ c }) => (
@@ -122,7 +122,10 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
         <Toggle checked={!!f.unilateral} onChange={set('unilateral')} label="單側動作（左右分開做）" hint="沒標左右的組算兩邊，訓練量 ×2；也能在組號選單標成只做左或右" />
         {f.trackingType === 'weight_reps' && (
           <Toggle checked={!!f.assisted} label="輔助重量（數字越大越輕鬆）" hint="例如輔助引體向上機：進步時建議減少輔助，PR 是最少的輔助，不算訓練容量"
-            onChange={(v) => setF((x) => ({ ...x, assisted: v, ...(v && exEquip(x) === 'bodyweight' ? { equipment: 'machine', step: undefined } : {}) }))} />
+            onChange={(v) => setF((x) => ({ ...x, assisted: v,
+              ...(v && exEquip(x) === 'bodyweight' ? { equipment: 'machine', step: undefined } : {}),
+              // 關掉時，若當初是自動從徒手換成器械的（名稱看起來是徒手動作），換回徒手
+              ...(!v && x.equipment === 'machine' && guessEquipment(x.name) === 'bodyweight' ? { equipment: 'bodyweight', step: undefined } : {}) }))} />
         )}
       </div>
       <div className="h-6" />
@@ -158,7 +161,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
     ];
   } else if (ex.assisted) {
     // 輔助動作：輔助越少越好
-    const low = (k) => sess.reduce((b, s) => (!b || s[k] < b[k] ? s : b), null);
+    const low = (k) => sess.filter((s) => s[k] != null).reduce((b, s) => (!b || s[k] < b[k] ? s : b), null);
     const a = low('minA'), b = top('maxReps');
     prs = [
       { label: '最少輔助', value: a ? fmtW(a.minA, unit) : '—', unit, sub: a ? `× ${a.best.reps ?? 0} 下 · ${dl(a)}` : '' },
@@ -166,7 +169,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
       { label: '訓練次數', value: sess.length, sub: sess.length ? `最近 ${dl(sess[sess.length - 1])}` : '' },
     ];
     metrics = [
-      { id: 'minA', label: '輔助重量（越低越好）', fmt: (v, full) => (full ? W(v, false) : String(round1(toUnit(v, unit)))), data: sess.map((s) => ({ x: s.x, y: s.minA, sub: `${fmtW(s.best.weight, unit)}${unit} × ${s.best.reps ?? 0}` })) },
+      { id: 'minA', label: '輔助重量（越低越好）', fmt: (v, full) => (full ? W(v, false) : String(round1(toUnit(v, unit)))), data: sess.filter((s) => s.minA != null).map((s) => ({ x: s.x, y: s.minA, sub: `${fmtW(s.best.weight, unit)}${unit} × ${s.best.reps ?? 0}` })) },
       { id: 'maxReps', label: '單組最多次數', markMax: true, fmt: (v) => `${Math.round(v)}`, data: sess.map((s) => ({ x: s.x, y: s.maxReps })) },
     ];
   } else if (hasW) {
