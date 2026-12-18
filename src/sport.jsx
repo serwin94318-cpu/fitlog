@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Activity, Feather } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { Sheet, Stepper, useDialog, cx } from './ui.jsx';
-import { uid, ymd, parseYmd, hm, SPORT_TYPES, SRPE_HINT, loadStats, LOAD_TEXT } from './lib.js';
+import { uid, ymd, parseYmd, hm, SPORT_TYPES, SRPE_HINT, loadStats, LOAD_TEXT, matchPhase } from './lib.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -73,8 +73,10 @@ export function SportSheet({ log, initialDate, onClose }) {
 }
 
 // 訓練負荷卡片：最近 7 天 vs 前 4 週平均
-export function LoadCard({ logs, compact = false }) {
+export function LoadCard({ logs, matches, compact = false }) {
   const s = loadStats(logs);
+  const mp = matchPhase(matches);
+  const matchWeek = mp && ['taper', 'week'].includes(mp.phase) && s.chronic > 0;
   const t = s.level && LOAD_TEXT[s.level];
   if (compact) {
     if (!t || (s.level !== 'high' && s.level !== 'raised')) return null;
@@ -100,6 +102,11 @@ export function LoadCard({ logs, compact = false }) {
         {s.enough ? t?.text || '前 4 週沒有負荷資料。' : '負荷 = 分鐘 × 整體強度（1～10）。紀錄滿 3 週後，才會跟你平常的負荷比較。'}
         {s.est && ' 部分重訓沒有填強度，以 6 估計。'}
       </p>
+      {matchWeek && (
+        <div id="load-match" className="mt-2 rounded-xl border border-orange-400/40 bg-orange-400/10 px-3 py-2 text-[13px]">
+          {mp.match.name} 在 {mp.days} 天後：這 7 天建議控制在 <b>{Math.round(s.chronic * 0.7).toLocaleString()}</b> 以內（平常的 70%），目前 {s.acute.toLocaleString()}{s.acute > s.chronic * 0.7 ? '，已經超過了，接下來以輕鬆為主' : ''}。
+        </div>
+      )}
     </div>
   );
 }

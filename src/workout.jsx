@@ -15,10 +15,11 @@ import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
   suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, setNumbers, SIDE_LABEL,
-  setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT,
+  setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
+import { MatchSheet, MatchCard } from './matches.jsx';
 
 // ---------- 建立一個進行中的訓練 ----------
 const newSet = () => ({ id: uid('s'), weight: '', reps: '', duration: '', completed: false });
@@ -100,12 +101,20 @@ export function WorkoutTab() {
   const start = async (routine) => {
     unlockAudio();
     if (active && !(await confirm({ title: '已有進行中的訓練', message: `要放棄「${active.routineName}」並開始新的訓練嗎？`, danger: true, okText: '放棄並開始' }))) return;
-    if (settings.askReadiness !== false) return setReady({ routine });
+    const mp = matchPhase(settings.matches);
+    const matchWeek = mp && ['day', 'taper', 'week'].includes(mp.phase) ? mp : null;
+    if (settings.askReadiness !== false || matchWeek) return setReady({ routine, match: matchWeek, ask: settings.askReadiness !== false });
     setActive(buildWorkout(routine, settings, { logs, exercises }));
   };
-  const [ready, setReady] = useState(null); // { routine }
-  const startWithReadiness = (r, reduce) => {
+  const [ready, setReady] = useState(null); // { routine, match, ask }
+  const [matchOpen, setMatchOpen] = useState(false);
+  const startWithReadiness = (r, reduce, skipLegs) => {
     const w = buildWorkout(ready.routine, settings, { logs, exercises });
+    if (skipLegs) {
+      const n = w.items.length;
+      w.items = w.items.filter((it) => !isLegExercise(exercises.find((e) => e.id === it.exerciseId)));
+      if (n !== w.items.length) notify(`賽前先跳過 ${n - w.items.length} 個腿部動作`);
+    }
     if (reduce) {
       w.items = w.items.map((it) => {
         if (exercises.find((e) => e.id === it.exerciseId)?.trackingType === 'time') return it;
@@ -116,7 +125,7 @@ export function WorkoutTab() {
       });
     }
     setReady(null);
-    setActive({ ...w, ...(r ? { readiness: { ...r } } : {}), ...(reduce ? { reduced: true } : {}) });
+    setActive({ ...w, ...(r ? { readiness: { ...r } } : {}), ...(reduce ? { reduced: true } : {}), ...(ready.match ? { match: { name: ready.match.match.name, days: ready.match.days, phase: ready.match.phase } } : {}) });
   };
   const goal = weekGoalStats(logs, settings.weeklyGoal ?? 2);
 
@@ -209,6 +218,8 @@ export function WorkoutTab() {
         )}
       </div>
 
+      <MatchCard matches={settings.matches} onOpen={() => setMatchOpen(true)} />
+      {matchOpen && <MatchSheet onClose={() => setMatchOpen(false)} />}
       <LoadCard logs={logs} compact />
       <div className="grid grid-cols-3 gap-2 mt-4">
         <button onClick={() => start(null)} className="btn btn-ghost h-16 text-[15px] flex-col gap-1 px-1">
@@ -222,9 +233,14 @@ export function WorkoutTab() {
         </button>
       </div>
       {sportOpen && <SportSheet onClose={() => setSportOpen(false)} />}
-      <button onClick={() => setBfOpen(true)} className="w-full h-12 mt-2 rounded-2xl text-muted text-[14px] flex items-center justify-center gap-2 active:bg-card">
-        <CalendarPlus size={18} /> 補登過去的訓練
-      </button>
+      <div className="grid grid-cols-2 gap-2 mt-2">
+        <button onClick={() => setBfOpen(true)} className="h-12 rounded-2xl text-muted text-[14px] flex items-center justify-center gap-1.5 active:bg-card">
+          <CalendarPlus size={18} /> 補登過去的訓練
+        </button>
+        <button id="match-open" onClick={() => setMatchOpen(true)} className="h-12 rounded-2xl text-muted text-[14px] flex items-center justify-center gap-1.5 active:bg-card">
+          <Trophy size={18} /> 比賽行事曆
+        </button>
+      </div>
       {logs.length > 0 && <AiButton onClick={() => setAiOpen(true)} />}
       <AiSheet open={aiOpen} onClose={() => setAiOpen(false)} />
 
@@ -277,7 +293,7 @@ export function WorkoutTab() {
       </Sheet>
       <HiitSetup open={hiitOpen} onClose={() => setHiitOpen(false)} />
       <BackfillSetup open={bfOpen} onClose={() => setBfOpen(false)} />
-      {ready && <ReadinessSheet title={ready.routine?.name || '空白訓練'} onClose={() => setReady(null)} onStart={startWithReadiness} />}
+      {ready && <ReadinessSheet title={ready.routine?.name || '空白訓練'} ask={ready.ask} match={ready.match} onClose={() => setReady(null)} onStart={startWithReadiness} />}
       <RoutineEditor open={!!edit} initial={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />
     </div>
   );
@@ -642,6 +658,12 @@ export function ActiveWorkout() {
       </div>
 
       <div className="flex-1 overflow-y-auto overscroll-contain px-3 pt-3" style={{ paddingBottom: rest ? 180 : 40 }}>
+        {active.match && !active.edit && MATCH_TEXT[active.match.phase] && (
+          <div id="match-banner" className="rounded-2xl border border-orange-400/40 bg-orange-400/10 px-3 py-2 mb-3 text-[13px] leading-relaxed">
+            <b>{active.match.name} · {active.match.days === 0 ? '今天比賽' : `${active.match.days} 天後比賽`}</b>（{MATCH_TEXT[active.match.phase].title}）
+            <div className="text-neutral-300">{active.match.phase === 'week' ? '重量不加、每組留 2 下餘力。' : '輕鬆做就好，不要練到很累。'}</div>
+          </div>
+        )}
         {active.readiness && !active.edit && (() => {
           const adv = readinessAdvice(active.readiness);
           return (

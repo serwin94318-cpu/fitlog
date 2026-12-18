@@ -13,7 +13,9 @@
 - `lib.js`：工具函式，包含加重建議 suggestNext、自動熱身 warmupSets、單側訓練量 setVolume、組別 SET_KINDS（熱身 isWarmup、遞減/力竭 kind）、每週目標 weekGoalStats
 - `backup.js`：備份匯出、備份提醒、持久保存、iCloud 備份（runICloudBackup，透過捷徑）
 - `sport.jsx`：記錄羽球（log.mode = 'sport'）與訓練負荷卡片；負荷計算在 lib.js 的 logLoad / loadStats
-- `readiness.jsx`：訓練前狀態檢查畫面（分數與建議在 lib.js 的 readinessAdvice）
+- `readiness.jsx`：訓練前狀態檢查畫面（分數與建議在 lib.js 的 readinessAdvice），比賽週也會帶出減量與跳過腿部的選項
+- `matches.jsx`：比賽行事曆（存在 settings.matches）與首頁比賽卡片；賽前階段判斷在 lib.js 的 matchPhase
+- `musclemap.jsx`：肌群熱力圖；目標肌群文字對應到區塊的規則在 lib.js 的 MUSCLE_MAP / exerciseRegions
 - `ai.jsx`：把紀錄整理成給 AI 分析的文字（buildAiPrompt）與「請 AI 分析」畫面
 - `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
 - `history.jsx`、`exercises.jsx`、`settings.jsx`、`hiit.jsx`、`charts.jsx`、`backfill.jsx`、`ui.jsx`

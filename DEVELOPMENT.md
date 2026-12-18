@@ -72,6 +72,8 @@ fitlog/
 │  ├─ hiit.jsx          HIIT 計時器
 │  ├─ sport.jsx         記錄羽球、訓練負荷卡片
 │  ├─ readiness.jsx     訓練前狀態檢查
+│  ├─ matches.jsx       比賽行事曆
+│  ├─ musclemap.jsx     肌群熱力圖
 │  ├─ backfill.jsx      補登過去的訓練
 │  ├─ ai.jsx            「請 AI 分析」整理文字
 │  ├─ backup.js         匯出、備份提醒、iCloud 備份

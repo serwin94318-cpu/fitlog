@@ -1,21 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, Trash2, Pencil, CalendarDays, Dumbbell, Layers, CalendarPlus } from 'lucide-react';
+import { Trophy, ChevronLeft, ChevronRight, Clock, Trash2, Pencil, CalendarDays, Dumbbell, Layers, CalendarPlus } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { useDialog, cx, Empty } from './ui.jsx';
 import { ChartCard } from './charts.jsx';
 import { BackfillSetup } from './backfill.jsx';
 import { logToWorkout } from './workout.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
+import { MuscleMap } from './musclemap.jsx';
 import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore, isSport, logLoad, SRPE_HINT } from './lib.js';
 
 export function HistoryTab() {
-  const { logs, settings, deleteLog, active, setActive } = useStore();
+  const { logs, settings, deleteLog, active, setActive, exercises } = useStore();
   const { confirm, notify } = useDialog();
   const unit = settings.unit;
   const today = ymd();
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState(today);
   const [bfOpen, setBfOpen] = useState(false);
+  const matchDays = new Set((settings.matches || []).map((m) => m.date));
   const [sport, setSport] = useState(null); // null | { log? }
 
   const byDate = useMemo(() => {
@@ -53,6 +55,7 @@ export function HistoryTab() {
           {cells.map((d, i) => {
             if (!d) return <span key={'e' + i} />;
             const n = byDate[d]?.length || 0;
+            const isMatch = matchDays.has(d);
             const isSel = d === sel, isToday = d === today;
             return (
               <button key={d} onClick={() => setSel(d)} aria-label={`${d}${n ? `，${n} 次訓練` : ''}`}
@@ -60,6 +63,7 @@ export function HistoryTab() {
                   n ? 'bg-accent/15 text-white font-semibold' : 'text-neutral-400',
                   isSel && 'ring-2 ring-accent', isToday && !isSel && 'ring-1 ring-white/50')}>
                 {parseInt(d.slice(8), 10)}
+                {isMatch && <Trophy size={11} className="absolute top-1 right-1 text-orange-400" />}
                 {n > 0 && <span className="absolute bottom-1.5 flex gap-0.5">{Array.from({ length: Math.min(n, 3) }).map((_, k) => <i key={k} className="w-1.5 h-1.5 rounded-full bg-accent" />)}</span>}
               </button>
             );
@@ -145,7 +149,8 @@ export function HistoryTab() {
       </button>
       {sport && <SportSheet log={sport.log} initialDate={sel} onClose={() => setSport(null)} />}
 
-      {logs.length > 0 && <div className="mt-6"><LoadCard logs={logs} /></div>}
+      {logs.length > 0 && <div className="mt-6"><LoadCard logs={logs} matches={settings.matches} /></div>}
+      {logs.length > 0 && <div className="mt-3"><MuscleMap logs={logs} exercises={exercises} /></div>}
       {logs.length > 0 && <div className="mt-3"><WeeklyTrend logs={logs} unit={unit} /></div>}
     </div>
   );

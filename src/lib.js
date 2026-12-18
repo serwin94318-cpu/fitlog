@@ -325,3 +325,69 @@ export const LOAD_TEXT = {
   ok: { title: '負荷適中', text: '跟前 4 週的平均差不多，維持這個節奏。' },
   low: { title: '負荷偏低', text: '比平常少很多。如果是刻意休息或減量週沒問題；恢復訓練時慢慢加回去，不要一次補回來。' },
 };
+
+// ---------- 比賽行事曆 ----------
+const dayDiff = (a, b) => Math.round((parseYmd(a) - parseYmd(b)) / 86400000); // a − b（天）
+// 目前跟比賽的關係：day 比賽當天、taper 賽前 1～2 天、week 賽前 3～7 天、after 比賽隔天
+export function matchPhase(matches = [], today = ymd()) {
+  const list = [...matches].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const next = list.find((m) => m.date >= today);
+  if (next) {
+    const days = dayDiff(next.date, today);
+    if (days === 0) return { match: next, days, phase: 'day' };
+    if (days <= 2) return { match: next, days, phase: 'taper' };
+    if (days <= 7) return { match: next, days, phase: 'week' };
+  }
+  const prev = [...list].reverse().find((m) => m.date < today);
+  if (prev && dayDiff(today, prev.date) === 1) return { match: prev, days: -1, phase: 'after' };
+  return next ? { match: next, days: dayDiff(next.date, today), phase: null } : null;
+}
+export const MATCH_TEXT = {
+  day: { title: '今天比賽', text: '今天不要重訓。比賽前做 15～20 分鐘動態熱身，賽後補水、吃東西、伸展。' },
+  taper: { title: '賽前 1～2 天', text: '不做腿部重訓、不追 PR。可以做上半身輕量或休息，練球以手感為主、不要練到很累。' },
+  week: { title: '比賽週', text: '這 7 天的總負荷控制在平常的 70% 左右：每個動作少 1 組、重量不加，腿部最晚在賽前 3 天練完。' },
+  after: { title: '比賽隔天', text: '以恢復為主：散步、伸展、輕鬆騎車都好，明天再恢復正常訓練。' },
+};
+// 腿部動作（賽前 1～2 天建議跳過）
+export const isLegExercise = (ex) => /腿|臀|小腿/.test(ex?.targetMuscle || '') && ex?.trackingType !== 'time';
+
+// ---------- 肌群熱力圖 ----------
+export const MUSCLE_REGIONS = [
+  { id: 'chest', label: '胸' }, { id: 'shoulders', label: '肩（前、側）' }, { id: 'rear', label: '後三角' },
+  { id: 'biceps', label: '二頭' }, { id: 'triceps', label: '三頭' }, { id: 'forearms', label: '前臂' },
+  { id: 'upperback', label: '上背' }, { id: 'lats', label: '背闊' }, { id: 'lowerback', label: '下背' },
+  { id: 'abs', label: '腹肌' }, { id: 'obliques', label: '側腹（旋轉）' },
+  { id: 'quads', label: '大腿前側' }, { id: 'glutes', label: '臀部' }, { id: 'hamstrings', label: '腿後側' }, { id: 'calves', label: '小腿' },
+];
+// 動作的目標肌群文字 → 熱力圖區塊
+const MUSCLE_MAP = [
+  [/胸/, ['chest']], [/後三角/, ['rear']], [/^(肩膀|三角|肩)$/, ['shoulders']], [/二頭/, ['biceps']], [/三頭/, ['triceps']], [/前臂|握力/, ['forearms']],
+  [/上背/, ['upperback']], [/^背部$|^背$/, ['lats', 'upperback']], [/背闊/, ['lats']], [/下背|腰部/, ['lowerback']],
+  [/側腹|旋轉/, ['obliques']], [/核心|腹/, ['abs']],
+  [/腿後/, ['hamstrings']], [/^腿部$|股四|大腿/, ['quads']], [/臀/, ['glutes']], [/小腿/, ['calves']],
+];
+export function exerciseRegions(ex) {
+  const out = new Set();
+  (ex?.targetMuscle || '').split(/[/、,，]/).map((s) => s.trim()).filter(Boolean).forEach((t) => {
+    const hit = MUSCLE_MAP.find(([re]) => re.test(t));
+    if (hit) hit[1].forEach((r) => out.add(r));
+  });
+  return [...out];
+}
+// 期間內各區塊的正式組數（不含熱身、伸展、有氧）；回傳每週平均
+export function muscleSets(logs, exercises, fromTs, toTs, weeks = 1) {
+  const exMap = Object.fromEntries(exercises.map((e) => [e.id, e]));
+  const m = {}, by = {};
+  logs.forEach((l) => {
+    if (l.startedAt < fromTs || l.startedAt > toTs) return;
+    l.records.forEach((r) => {
+      const ex = exMap[r.exerciseId] || { name: r.exerciseName, targetMuscle: '' };
+      if (ex.category === '伸展' || ex.category === '有氧') return;
+      const n = r.sets.filter((s) => !s.isWarmup).length;
+      if (!n) return;
+      exerciseRegions(ex).forEach((g) => { m[g] = (m[g] || 0) + n; (by[g] = by[g] || {})[ex.name] = (by[g][ex.name] || 0) + n; });
+    });
+  });
+  const avg = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v / weeks]));
+  return { sets: avg, by };
+}

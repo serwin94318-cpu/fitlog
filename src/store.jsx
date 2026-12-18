@@ -120,7 +120,7 @@ export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep:
 export const DEFAULT_ICLOUD = { enabled: false, shortcut: 'FitLog 備份' };
 export const DEFAULT_AI = { weeks: 8, topics: ['review', 'stall', 'balance'], note: '' };
 export const DEFAULT_SETTINGS = {
-  unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, askReadiness: true, weeklyGoal: 2, barWeight: 20,
+  unit: 'kg', defaultRest: 90, sound: true, vibrate: true, askRpe: true, askReadiness: true, weeklyGoal: 2, matches: [], barWeight: 20,
   lastBackupAt: null, backupSnoozeUntil: null, hiit: DEFAULT_HIIT, health: DEFAULT_HEALTH, icloud: DEFAULT_ICLOUD, ai: DEFAULT_AI,
 };
 

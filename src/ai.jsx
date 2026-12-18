@@ -29,6 +29,8 @@ const compress = (list) => {
   return out.map((x) => (x.n > 1 ? `${x.s}（${x.n} 組）` : x.s)).join('、');
 };
 
+const parseYmdLocal = (s) => { const [y, m, dd] = s.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
+
 // 把紀錄整理成一段給 AI 看的文字；這段期間沒有訓練就回傳 null
 export function buildAiPrompt(d, opt, now = Date.now()) {
   const unit = d.settings.unit;
@@ -68,6 +70,13 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   // ---- 訓練日期 ----
   L.push('', '== 每次訓練 ==');
   logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分${isSport(l) ? `，強度 ${l.sport?.rpe}${l.sport?.note ? `，${l.sport.note}` : ''}` : logRpe(l) ? `，整體強度 ${logRpe(l)}` : ''}，負荷 ${logLoad(l).load}${l.readiness ? `，訓練前狀態 ${readinessScore(l.readiness)}/15（睡眠 ${l.readiness.sleep}、精神 ${l.readiness.energy}、痠痛 ${l.readiness.soreness}；5 分最好）` : ''}`));
+
+  // ---- 比賽 ----
+  const ms = (d.settings.matches || []).filter((m) => m.date >= ymd(new Date(from)) && m.date <= ymd(new Date(now + 28 * DAY))).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (ms.length) {
+    L.push('', '== 比賽（期間內與接下來 4 週）==');
+    ms.forEach((m) => L.push(`${md(parseYmdLocal(m.date))}（${WD[new Date(parseYmdLocal(m.date)).getDay()]}）${m.name}${m.date > ymd(new Date(now)) ? '（還沒比）' : ''}`));
+  }
 
   // ---- 每週概況 ----
   const weeks = new Map();

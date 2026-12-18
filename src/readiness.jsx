@@ -1,22 +1,34 @@
 import React, { useState } from 'react';
-import { Activity } from 'lucide-react';
+import { Activity, Trophy } from 'lucide-react';
 import { Sheet, Toggle, cx } from './ui.jsx';
-import { READINESS_ITEMS, readinessScore, readinessAdvice } from './lib.js';
+import { READINESS_ITEMS, readinessScore, readinessAdvice, MATCH_TEXT } from './lib.js';
 
-// 訓練前狀態檢查：睡眠、精神體力、肌肉痠痛（1～5 分，5 分最好）
-export function ReadinessSheet({ title, onStart, onClose }) {
+// 開始訓練前：狀態檢查（睡眠、精神體力、肌肉痠痛，1～5 分，5 分最好）＋比賽提醒
+// ask：要不要問三題；match：matchPhase() 的結果（比賽週才會傳）
+export function ReadinessSheet({ title, ask = true, match, onStart, onClose }) {
   const [v, setV] = useState({});
-  const [reduce, setReduce] = useState(false);
-  const done = READINESS_ITEMS.every((x) => v[x.id]);
-  const adv = done ? readinessAdvice(v) : null;
-  const [was, setWas] = useState(null);
+  const matchWeek = !!match && ['day', 'taper', 'week'].includes(match.phase);
+  const nearMatch = !!match && ['day', 'taper'].includes(match.phase);
+  const [reduce, setReduce] = useState(matchWeek);
+  const [skipLegs, setSkipLegs] = useState(nearMatch);
+  const done = !ask || READINESS_ITEMS.every((x) => v[x.id]);
+  const adv = ask && READINESS_ITEMS.every((x) => v[x.id]) ? readinessAdvice(v) : null;
   const lv = adv?.level ?? null;
-  if (lv !== was) { setWas(lv); setReduce(lv === "low"); }
+  const [was, setWas] = useState(null);
+  if (lv !== was) { setWas(lv); if (lv === 'low') setReduce(true); }
+  const showReduce = matchWeek || (adv && adv.level !== 'high');
+  const mt = match?.phase && MATCH_TEXT[match.phase];
   return (
-    <Sheet open onClose={onClose} title="今天狀態如何？" full={false}
-      action={<button id="ready-skip" className="btn btn-ghost h-10 px-4 text-[14px]" onClick={() => onStart(null, false)}>略過</button>}>
-      <div className="text-[13px] text-muted -mt-1 mb-3">{title} · 1 分最差、5 分最好</div>
-      {READINESS_ITEMS.map((x) => (
+    <Sheet open onClose={onClose} title={ask ? '今天狀態如何？' : '開始訓練'} full={false}
+      action={<button id="ready-skip" className="btn btn-ghost h-10 px-4 text-[14px]" onClick={() => onStart(null, false, false)}>略過</button>}>
+      <div className="text-[13px] text-muted -mt-1 mb-3">{title}{ask ? ' · 1 分最差、5 分最好' : ''}</div>
+      {mt && (
+        <div id="ready-match" className={cx('rounded-2xl border p-3 mb-4 text-[14px] leading-relaxed', nearMatch ? 'border-orange-400/60 bg-orange-400/10' : 'border-orange-400/30 bg-orange-400/5')}>
+          <div className="font-semibold flex items-center gap-1.5"><Trophy size={16} className="text-orange-400" /> {match.match.name} · {match.days === 0 ? '今天' : `${match.days} 天後`} · {mt.title}</div>
+          <div className="text-neutral-300 mt-0.5">{mt.text}</div>
+        </div>
+      )}
+      {ask && READINESS_ITEMS.map((x) => (
         <div key={x.id} className="mb-4">
           <div className="flex items-baseline justify-between mb-1.5">
             <span className="text-[16px] font-medium">{x.label}</span>
@@ -36,12 +48,13 @@ export function ReadinessSheet({ title, onStart, onClose }) {
           <div className="text-neutral-300 mt-0.5">{adv.text}</div>
         </div>
       )}
-      {adv && adv.level !== 'high' && (
+      {(showReduce || nearMatch) && (
         <div className="card px-4 mt-3">
-          <Toggle checked={reduce} onChange={setReduce} label="幫我減量" hint="每個重訓動作少 1 組，建議重量降約 10%" />
+          {showReduce && <Toggle checked={reduce} onChange={setReduce} label="幫我減量" hint="每個重訓動作少 1 組，建議重量降約 10%" />}
+          {nearMatch && <Toggle checked={skipLegs} onChange={setSkipLegs} label="跳過腿部動作" hint="深蹲、弓箭步、硬舉、提踵等先不做" />}
         </div>
       )}
-      <button id="ready-start" className="btn btn-primary w-full h-14 mt-4 text-[17px]" disabled={!done} onClick={() => onStart(v, reduce && adv?.level !== 'high')}>
+      <button id="ready-start" className="btn btn-primary w-full h-14 mt-4 text-[17px]" disabled={!done} onClick={() => onStart(ask ? v : null, reduce && showReduce, skipLegs && nearMatch)}>
         {done ? '開始訓練' : '三項都選完就能開始'}
       </button>
       <div className="h-3" />
