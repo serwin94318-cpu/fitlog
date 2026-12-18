@@ -119,7 +119,7 @@ export function HistoryTab() {
                 <div className="p-4 pt-3 space-y-3">
                   {l.records.map((r, i) => (
                     <div key={i}>
-                      <div className="font-medium">{r.exerciseName}</div>
+                      <div className="font-medium">{r.exerciseName}{r.assisted && <span className="text-[12px] text-amber-300 font-normal"> · 輔助重量</span>}</div>
                       {r.note && <div className="text-[13px] text-muted mt-0.5">備註：{r.note}</div>}
                       <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
                         {r.sets.map((s, k) => (

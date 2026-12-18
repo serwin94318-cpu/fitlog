@@ -56,7 +56,8 @@ export const RPE_HINT = { 6: '還能做 4 下以上', 6.5: '還能做 3~4 下', 
 
 // 單側動作：沒標左右的組代表兩邊各做一次，訓練量 ×2；標了「左」或「右」的組只算一邊
 export const SIDE_LABEL = { L: '左', R: '右' };
-export const setVolume = (r, s) => (s.isWarmup ? 0 : (s.weight || 0) * (s.reps || 0) * (r.unilateral && !s.side ? 2 : 1));
+// 輔助動作（輔助引體向上機）記的是機器幫忙的重量，不算訓練容量
+export const setVolume = (r, s) => (s.isWarmup || r.assisted ? 0 : (s.weight || 0) * (s.reps || 0) * (r.unilateral && !s.side ? 2 : 1));
 export const recordVolume = (r) => r.sets.reduce((a, s) => a + setVolume(r, s), 0);
 export const logVolume = (log) => log.records.reduce((t, r) => t + recordVolume(r), 0);
 
@@ -84,12 +85,16 @@ export const guessEquipment = (name = '') =>
     : /滑輪|器械|機|划船|下拉|face pull/i.test(name) ? 'machine'
     : /徒手|引體|伏地|平板|棒式/.test(name) ? 'bodyweight' : 'other';
 export const exEquip = (ex) => ex?.equipment || guessEquipment(ex?.name);
-export const exStep = (ex) => ex?.step ?? (EQUIPMENT.find((e) => e.value === exEquip(ex))?.step ?? 2.5);
+export const exStep = (ex) => ex?.step ?? (ex?.assisted && exEquip(ex) === 'bodyweight' ? 5 : EQUIPMENT.find((e) => e.value === exEquip(ex))?.step ?? 2.5);
+// 輔助減到下一個整數格：30 → 25；不在格子上的 32.5 → 30
+const nextDown = (w, step) => Math.max(0, Math.round(Math.floor((w - 1e-6) / step) * step * 100) / 100);
 // 加重到下一個整數格：80 → 85；不在格子上的 82.5 → 85（而不是 87.5）
 const nextUp = (w, step) => Math.round(Math.ceil((w + 1e-6) / step) * step * 100) / 100;
 const roundTo = (v, step) => Math.round((step > 0 ? Math.round(v / step) * step : v) * 100) / 100;
-// 狀態差選了減量：重量降約 10%，再對齊加重單位（徒手的單位是 0，就不對齊）
-export const reducedW = (w, step) => Math.max(0, roundTo(w * 0.9, step));
+// 狀態差選了減量：重量降約 10%，再對齊加重單位（徒手的單位是 0，就不對齊）；輔助動作改成多一格輔助
+export const reducedW = (w, step, assisted) => (assisted
+  ? Math.round((step > 0 ? w + step : w * 1.1) * 100) / 100
+  : Math.max(0, roundTo(w * 0.9, step)));
 
 // 從「8~12 下」「每邊 10-12」「15 下」這類文字讀出目標次數範圍
 export const parseRepRange = (t = '') => {
@@ -101,11 +106,12 @@ export const parseRepRange = (t = '') => {
 
 // ---------- 漸進超負荷建議 ----------
 // 依上次的正式組（只看最重的那幾組）與目標次數範圍，決定這次加重、加次數或維持
-export function suggestNext(record, targetText, step) {
+// assisted：輔助動作，看輔助最少的那幾組，進步時是減少輔助
+export function suggestNext(record, targetText, step, assisted = false) {
   if (!record || record.trackingType === 'time') return null;
   const sets = record.sets.filter((s) => !s.isWarmup && s.kind !== 'drop' && (s.reps || 0) > 0);
   if (!sets.length) return null;
-  const W = Math.max(0, ...sets.map((s) => s.weight || 0));
+  const W = assisted ? Math.min(...sets.map((s) => s.weight || 0)) : Math.max(0, ...sets.map((s) => s.weight || 0));
   const top = sets.filter((s) => (s.weight || 0) === W);
   const range = parseRepRange(targetText);
   const rpes = top.map(setRpe).filter(Boolean);
@@ -122,13 +128,13 @@ export function suggestNext(record, targetText, step) {
   } else if (rpes.length === top.length && maxRpe <= 8) { kind = 'up'; reason = '上次每組 RPE 都在 8 以下'; }
   else if (hard) { kind = 'hold'; reason = `上次很吃力（RPE ${maxRpe}）`; }
   else { kind = 'reps'; reason = rpes.length ? `上次 RPE ${maxRpe}` : '課表沒有設定目標次數'; }
-  if (kind === 'up' && !(W > 0 && step > 0)) kind = 'reps'; // 徒手動作改成加次數
-  return { kind, reason, W, newW: kind === 'up' ? nextUp(W, step) : W, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
+  if (kind === 'up' && !(W > 0 && step > 0)) kind = 'reps'; // 徒手動作（或已經不用輔助）改成加次數
+  return { kind, reason, W, assisted: !!assisted, newW: kind === 'up' ? (assisted ? nextDown(W, step) : nextUp(W, step)) : W, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
 }
 // 建議的簡短說明（不含「建議」兩字與理由）
 export const sugLabel = (sug, unit) => {
-  const w = `${fmtW(sug.W, unit)} ${unit}`;
-  if (sug.kind === 'up') return `加重到 ${fmtW(sug.newW, unit)} ${unit}`;
+  const w = `${sug.assisted ? '輔助 ' : ''}${fmtW(sug.W, unit)} ${unit}`;
+  if (sug.kind === 'up') return sug.assisted ? (sug.newW > 0 ? `輔助減到 ${fmtW(sug.newW, unit)} ${unit}` : '試試不用輔助') : `加重到 ${fmtW(sug.newW, unit)} ${unit}`;
   if (sug.kind === 'reps') return sug.W > 0 ? `維持 ${w}，${sug.hi ? `次數往 ${sug.hi} 下推` : '每組多做 1 下'}` : '每組多做 1 下';
   return sug.W > 0 ? `維持 ${w}` : '維持上次的次數';
 };
@@ -144,7 +150,7 @@ export function suggestSet(sug, p) {
 // 槓鈴：空槓 ×10、50% ×5、70% ×3；其他器材：50% ×10、70% ×5（太輕或重複的就略過）
 export function warmupSets(workKg, ex, barKg = 20) {
   const eq = exEquip(ex), step = exStep(ex) || 2.5;
-  if (!(workKg > 0) || eq === 'bodyweight') return [];
+  if (!(workKg > 0) || eq === 'bodyweight' || ex?.assisted) return [];
   const plan = eq === 'barbell' ? [[barKg, 10, true], [0.5, 5], [0.7, 3]] : [[0.5, 10], [0.7, 5]];
   const out = [];
   for (const [p, reps, abs] of plan) {
@@ -211,10 +217,13 @@ export function exerciseSessions(logs, exId) {
     const sets = r.sets.filter((s) => !s.isWarmup);
     if (!sets.length) continue;
     let best = null;
-    sets.forEach((s) => { if (!best || (s.weight || 0) > (best.weight || 0) || ((s.weight || 0) === (best.weight || 0) && (s.reps || 0) > (best.reps || 0))) best = s; });
+    // 最好的一組：一般動作看最重，輔助動作看輔助最少；一樣時看次數
+    const better = (s, b) => (r.assisted ? (s.weight || 0) < (b.weight || 0) : (s.weight || 0) > (b.weight || 0)) || ((s.weight || 0) === (b.weight || 0) && (s.reps || 0) > (b.reps || 0));
+    sets.forEach((s) => { if (!best || better(s, best)) best = s; });
     out.push({
       x: l.startedAt, log: l, record: r, best,
       maxW: Math.max(0, ...sets.map((s) => s.weight || 0)),
+      minA: Math.min(...sets.map((s) => s.weight || 0)), // 輔助動作：最少的輔助
       e1rm: Math.max(0, ...sets.map((s) => e1rm(s.weight, s.reps))),
       volume: sets.reduce((a, s) => a + setVolume(r, s), 0),
       maxReps: Math.max(0, ...sets.map((s) => s.reps || 0)),
@@ -237,6 +246,7 @@ export function bestByExercise(logs) {
     b.e = Math.max(b.e, e1rm(s.weight, s.reps));
     b.reps = Math.max(b.reps, s.reps || 0);
     b.dur = Math.max(b.dur, s.duration || 0);
+    if (r.assisted && (s.reps || 0) > 0) b.a = Math.min(b.a ?? Infinity, s.weight || 0); // 輔助動作：做過的最少輔助
   })));
   return m;
 }

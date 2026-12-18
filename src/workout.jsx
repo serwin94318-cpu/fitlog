@@ -43,7 +43,7 @@ export const buildWorkout = (routine, settings, ctx = {}) => {
       const it = { ...makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || ''), ssNext: !!x.ssNext };
       const ex = exMap[x.exerciseId];
       if (x.autoWarmup && ex && ex.trackingType !== 'time') {
-        const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex));
+        const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex), ex.assisted);
         const top = sug?.newW || 0;
         const ws = warmupSets(ctx.reduce ? reducedW(top, exStep(ex)) : top, ex, settings.barWeight ?? 20);
         if (ws.length) it.sets = [...warmRows(ws, settings.unit), ...it.sets];
@@ -407,6 +407,7 @@ export function ActiveWorkout() {
     if (!b || !s.completed || s.isWarmup) return false;
     if (type === 'time') return (num(s.duration) || 0) > b.dur && b.dur > 0;
     const w = num(s.weight) != null ? fromUnit(num(s.weight), unit) : 0;
+    if (exMap[it.exerciseId]?.assisted) return Number.isFinite(b.a) && (num(s.reps) || 0) > 0 && w < b.a - 1e-6; // 輔助更少就是 PR
     if (w > 0) return b.w > 0 && w > b.w + 1e-6;
     return b.w === 0 && b.reps > 0 && (num(s.reps) || 0) > b.reps;
   };
@@ -453,7 +454,7 @@ export function ActiveWorkout() {
     if (active.edit) return m;
     active.items.forEach((it) => {
       const ex = exMap[it.exerciseId];
-      if (ex && ex.trackingType !== 'time') m[it.key] = suggestNext(prevMap[it.exerciseId]?.record, it.targetReps, exStep(ex));
+      if (ex && ex.trackingType !== 'time') m[it.key] = suggestNext(prevMap[it.exerciseId]?.record, it.targetReps, exStep(ex), ex.assisted);
     });
     return m;
   }, [active.items, active.edit, exMap, prevMap]);
@@ -463,8 +464,9 @@ export function ActiveWorkout() {
     const cur = it.sets[idx];
     const g = !cur?.isWarmup && cur?.kind !== 'drop' && suggestSet(sugMap[it.key], p);
     const res = g ? { ...g, sug: true } : p;
-    // 狀態差選了減量：正式組的建議重量降約 10%
-    if (active.reduced && res?.weight && !cur?.isWarmup) return { ...res, weight: reducedW(res.weight, exStep(exMap[it.exerciseId])), sug: true };
+    // 狀態差選了減量：正式組的建議重量降約 10%（輔助動作改成多一格輔助）
+    const ex = exMap[it.exerciseId];
+    if (active.reduced && res?.weight && !cur?.isWarmup) return { ...res, weight: reducedW(res.weight, exStep(ex), ex?.assisted), sug: true };
     return res;
   };
 
@@ -612,7 +614,7 @@ export function ActiveWorkout() {
         rpe: num(s.rpe),
         completed: true,
       }));
-      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, unilateral: ex?.unilateral ? true : undefined, ...(it.note?.trim() ? { note: it.note.trim() } : {}), sets };
+      return { exerciseId: it.exerciseId, exerciseName: ex?.name || '未知動作', trackingType: type, unilateral: ex?.unilateral ? true : undefined, assisted: ex?.assisted ? true : undefined, ...(it.note?.trim() ? { note: it.note.trim() } : {}), sets };
     }).filter((r) => r.sets.length);
     const log = {
       id: uid('log'), date: ymd(new Date(active.startedAt)), startedAt: active.startedAt,
@@ -683,7 +685,7 @@ export function ActiveWorkout() {
           const gl = groupLabels[it.key];
           const sug = sugMap[it.key];
           const nos = setNumbers(it.sets);
-          const canWarm = !isTime && exEquip(ex) !== 'bodyweight';
+          const canWarm = !isTime && exEquip(ex) !== 'bodyweight' && !ex.assisted;
           return (
             <div key={it.key} className={cx('card overflow-hidden', gl && !gl.last ? 'mb-1.5' : 'mb-3', gl ? 'border-blue/50' : allDone && 'border-accent/40')}>
               <div className="flex items-start gap-2 p-3 pb-2">
@@ -692,6 +694,7 @@ export function ActiveWorkout() {
                     {gl && <span className="shrink-0 h-6 px-2 rounded-md bg-blue/15 text-blue text-[12px] font-bold inline-flex items-center gap-1"><Link2 size={12} />{gl.letter}{gl.pos}</span>}
                     <h3 className="text-[17px] font-semibold truncate">{ex.name}</h3>
                     {ex.unilateral && <span className="shrink-0 text-[11px] px-1.5 h-5 inline-flex items-center rounded bg-blue/10 text-blue">單側</span>}
+                    {ex.assisted && <span className="shrink-0 text-[11px] px-1.5 h-5 inline-flex items-center rounded bg-amber-400/10 text-amber-300">輔助重量</span>}
                     {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
                   </div>
                   {it.sets.some((s) => !s.isWarmup) && (

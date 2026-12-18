@@ -50,7 +50,7 @@ export function ReadinessSheet({ title, ask = true, match, onStart, onClose }) {
       )}
       {(showReduce || nearMatch) && (
         <div className="card px-4 mt-3">
-          {showReduce && <Toggle checked={reduce} onChange={setReduce} label="幫我減量" hint="每個重訓動作少 1 組，建議重量降約 10%" />}
+          {showReduce && <Toggle checked={reduce} onChange={setReduce} label="幫我減量" hint="每個重訓動作少 1 組，建議重量降約 10%（輔助動作改成多一格輔助）" />}
           {nearMatch && <Toggle checked={skipLegs} onChange={setSkipLegs} label="跳過腿部動作" hint="深蹲、弓箭步、硬舉、提踵等先不做" />}
         </div>
       )}

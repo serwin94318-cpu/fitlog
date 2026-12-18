@@ -67,6 +67,8 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
     '標「單側」的動作，記的是單邊的重量與次數；沒標左右的組代表兩邊各做一次，訓練量算兩次。',
     'App 的加重規則：課表有目標次數範圍時，每組都做到上限且 RPE 沒到 9.5 就加重；沒有範圍時要每組 RPE 都在 8 以下才加重；其餘維持重量、多做一下。');
 
+  if (d.exercises.some((e) => e.assisted)) L.push('標「輔助重量」的動作（例如輔助引體向上機），記的是機器幫忙撐的重量：數字越小代表越強，這類動作不算訓練量。');
+
   // ---- 訓練日期 ----
   L.push('', '== 每次訓練 ==');
   logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分${isSport(l) ? `，強度 ${l.sport?.rpe}${l.sport?.note ? `，${l.sport.note}` : ''}` : logRpe(l) ? `，整體強度 ${logRpe(l)}` : ''}，負荷 ${logLoad(l).load}${l.readiness ? `，訓練前狀態 ${readinessScore(l.readiness)}/15（睡眠 ${l.readiness.sleep}、精神 ${l.readiness.energy}、痠痛 ${l.readiness.soreness}；5 分最好）` : ''}`));
@@ -138,12 +140,12 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
     weightEx.forEach(([id, a]) => {
       const ex = exMap[id] || { name: a[0].r.exerciseName };
       const tg = targetOf(id);
-      const meta = [exMap[id] && EQUIPMENT.find((q) => q.value === exEquip(ex))?.label, ex.unilateral && '單側', tg && `目標 ${tg}`].filter(Boolean).join('，');
+      const meta = [exMap[id] && EQUIPMENT.find((q) => q.value === exEquip(ex))?.label, ex.unilateral && '單側', ex.assisted && '輔助重量，數字越小越強', tg && `目標 ${tg}`].filter(Boolean).join('，');
       L.push('', `【${ex.name}】${meta ? `（${meta}）` : ''}共 ${a.length} 次`);
       a.slice(-8).forEach(({ l, r }) => L.push(`- ${md(l.startedAt)}：${compress(work(r).map(setStr))}${r.note ? `（備註：${r.note}）` : ''}`));
       const es = a.map(({ r }) => Math.max(0, ...work(r).map((s) => e1rm(s.weight, s.reps))));
-      if (a.length >= 2 && es[0] > 0) L.push(`  估算 1RM：${W(es[0])} → ${W(es[es.length - 1])} ${unit}（最高 ${W(Math.max(...es))}）`);
-      const sug = exMap[id] && suggestNext(a[a.length - 1].r, tg, exStep(ex));
+      if (!ex.assisted && a.length >= 2 && es[0] > 0) L.push(`  估算 1RM：${W(es[0])} → ${W(es[es.length - 1])} ${unit}（最高 ${W(Math.max(...es))}）`);
+      const sug = exMap[id] && suggestNext(a[a.length - 1].r, tg, exStep(ex), ex.assisted);
       if (sug) L.push(`  App 給下次的建議：${sugLabel(sug, unit)}（${sug.reason}）`);
     });
   }

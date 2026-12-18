@@ -82,7 +82,7 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
   const equip = exEquip(f);
   const save = () => {
     if (!f.name.trim()) return notify('請輸入動作名稱', 'err');
-    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral };
+    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral, assisted: f.trackingType === 'weight_reps' && !!f.assisted };
     saveExercise(ex);
     notify(initial ? '已更新動作' : '已新增動作');
     onSaved?.(ex.id);
@@ -120,6 +120,10 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
       )}
       <div className="card mt-3 px-4">
         <Toggle checked={!!f.unilateral} onChange={set('unilateral')} label="單側動作（左右分開做）" hint="沒標左右的組算兩邊，訓練量 ×2；也能在組號選單標成只做左或右" />
+        {f.trackingType === 'weight_reps' && (
+          <Toggle checked={!!f.assisted} label="輔助重量（數字越大越輕鬆）" hint="例如輔助引體向上機：進步時建議減少輔助，PR 是最少的輔助，不算訓練容量"
+            onChange={(v) => setF((x) => ({ ...x, assisted: v, ...(v && exEquip(x) === 'bodyweight' ? { equipment: 'machine', step: undefined } : {}) }))} />
+        )}
       </div>
       <div className="h-6" />
     </Sheet>
@@ -151,6 +155,19 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
     metrics = [
       { id: 'maxDur', label: '最長一組', markMax: true, fmt: (v) => fmtSec(Math.round(v)), data: sess.map((s) => ({ x: s.x, y: s.maxDur })) },
       { id: 'totalDur', label: '總時間', markMax: true, fmt: (v) => fmtSec(Math.round(v)), data: sess.map((s) => ({ x: s.x, y: s.totalDur })) },
+    ];
+  } else if (ex.assisted) {
+    // 輔助動作：輔助越少越好
+    const low = (k) => sess.reduce((b, s) => (!b || s[k] < b[k] ? s : b), null);
+    const a = low('minA'), b = top('maxReps');
+    prs = [
+      { label: '最少輔助', value: a ? fmtW(a.minA, unit) : '—', unit, sub: a ? `× ${a.best.reps ?? 0} 下 · ${dl(a)}` : '' },
+      { label: '單組最多次數', value: b ? b.maxReps : '—', unit: '下', sub: dl(b) },
+      { label: '訓練次數', value: sess.length, sub: sess.length ? `最近 ${dl(sess[sess.length - 1])}` : '' },
+    ];
+    metrics = [
+      { id: 'minA', label: '輔助重量（越低越好）', fmt: (v, full) => (full ? W(v, false) : String(round1(toUnit(v, unit)))), data: sess.map((s) => ({ x: s.x, y: s.minA, sub: `${fmtW(s.best.weight, unit)}${unit} × ${s.best.reps ?? 0}` })) },
+      { id: 'maxReps', label: '單組最多次數', markMax: true, fmt: (v) => `${Math.round(v)}`, data: sess.map((s) => ({ x: s.x, y: s.maxReps })) },
     ];
   } else if (hasW) {
     const a = top('maxW'), b = top('e1rm'), c = top('volume');
@@ -187,7 +204,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
   return (
     <Sheet open onClose={onClose} title={ex.name}
       action={<button className="icon-btn" onClick={onEdit} aria-label="編輯"><Pencil size={20} /></button>}>
-      <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">單側 ×2</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
+      <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">單側 ×2</span>}{ex.assisted && <span className="inline-flex items-center h-6 px-2 rounded-md border border-amber-400/40 bg-amber-400/10 text-amber-300 text-[12px] font-medium">輔助重量</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
       {ex.note && <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/5 px-3 py-2 text-[14px] text-amber-200 flex items-start gap-1.5"><StickyNote size={15} className="shrink-0 mt-0.5" />{ex.note}</div>}
 
       <div className="flex items-center gap-1.5 mt-5 mb-2 px-1 text-[13px] font-semibold text-muted"><Trophy size={15} className="text-accent" /> 個人紀錄（PR）</div>
@@ -207,7 +224,8 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
         {sess.length ? <ChartCard key={ex.id} metrics={metrics} />
           : <Empty icon={Trophy} title="還沒有紀錄" text="完成一次訓練後，這裡會顯示 PR 與進步曲線。" />}
       </div>
-      {!isTime && hasW && <p className="text-[12px] text-muted mt-2 px-1">預估 1RM 以 Epley 公式（重量 × (1 + 次數 / 30)）計算；訓練容量 = 重量 × 次數加總，不含熱身組。</p>}
+      {ex.assisted && <p className="text-[12px] text-muted mt-2 px-1">輔助重量是機器幫忙撐的重量，越低代表越強；這個動作不算訓練容量。</p>}
+      {!isTime && hasW && !ex.assisted && <p className="text-[12px] text-muted mt-2 px-1">預估 1RM 以 Epley 公式（重量 × (1 + 次數 / 30)）計算；訓練容量 = 重量 × 次數加總，不含熱身組。</p>}
 
       {recent.length > 0 && (
         <>

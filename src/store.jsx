@@ -5,8 +5,11 @@ import { runICloudBackup } from './backup.js';
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
 const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop'];
+// 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
+const ASSISTED_IDS = ['pull_up'];
 const E = (id, name, category, trackingType, targetMuscle) => ({
   id, name, category, trackingType, targetMuscle, builtin: true, ...(UNILATERAL_IDS.includes(id) ? { unilateral: true } : {}),
+  ...(ASSISTED_IDS.includes(id) ? { assisted: true, equipment: 'machine' } : {}),
 });
 export const SEED_EXERCISES = [
   // 健身房 Day A / Day B
@@ -134,7 +137,14 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 10;
+const DATA_VERSION = 11;
+
+// v11（使用者要求）：引體向上是用輔助機做的，重量越大越輕鬆；名稱有「輔助」的動作也一起標上（使用者自己設過的不動）
+const isAssistedEx = (e) => e.trackingType === 'weight_reps' && e.assisted === undefined && (e.id === 'pull_up' || /輔助/.test(e.name || ''));
+function upgradeV11(n) {
+  const exercises = n.exercises.map((e) => (isAssistedEx(e) ? { ...e, assisted: true, ...(exEquip(e) === 'bodyweight' ? { equipment: 'machine' } : {}) } : e));
+  return { ...n, exercises, logs: markAssisted(n.logs, exercises) };
+}
 
 // v10（使用者要求）：槓鈴二頭彎舉每次加重 2.5 kg（使用者自己設過別的值就不動）
 function upgradeV10(n) {
@@ -165,6 +175,10 @@ function upgradeV6(n) {
 const markUnilateral = (logs, exercises) => {
   const uni = new Set(exercises.filter((e) => e.unilateral).map((e) => e.id));
   return logs.map((l) => ({ ...l, records: l.records.map((r) => ({ ...r, unilateral: uni.has(r.exerciseId) ? true : undefined })) }));
+};
+const markAssisted = (logs, exercises) => {
+  const a = new Set(exercises.filter((e) => e.assisted).map((e) => e.id));
+  return logs.map((l) => ({ ...l, records: l.records.map((r) => ({ ...r, assisted: a.has(r.exerciseId) ? true : undefined })) }));
 };
 export const freshData = () => ({
   version: DATA_VERSION,
@@ -227,6 +241,7 @@ export function migrate(d) {
   if (v < 8) res = upgradeV8(res);
   if (v < 9) res = upgradeV9(res);
   if (v < 10) res = upgradeV10(res);
+  if (v < 11) res = upgradeV11(res);
   return res;
 }
 
@@ -262,7 +277,11 @@ export function StoreProvider({ children }) {
       const old = d.exercises.find((e) => e.id === ex.id);
       const exercises = old ? d.exercises.map((e) => (e.id === ex.id ? ex : e)) : [...d.exercises, { ...ex, id: ex.id || uid('ex') }];
       // 改了「單側」設定時，過去的紀錄也一起更新，訓練量才會一致
-      return old && !!old.unilateral !== !!ex.unilateral ? { exercises, logs: markUnilateral(d.logs, exercises) } : { exercises };
+      // 改了「輔助重量」也一樣
+      let logs = d.logs;
+      if (old && !!old.unilateral !== !!ex.unilateral) logs = markUnilateral(logs, exercises);
+      if (old && !!old.assisted !== !!ex.assisted) logs = markAssisted(logs, exercises);
+      return logs === d.logs ? { exercises } : { exercises, logs };
     }),
     deleteExercise: (id) => patch((d) => ({
       exercises: d.exercises.filter((e) => e.id !== id),
