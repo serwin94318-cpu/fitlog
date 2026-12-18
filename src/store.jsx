@@ -78,7 +78,7 @@ export const SEED_ROUTINES = [
   R('rt_gym_day_b', '週四｜健身房 Day B', [
     ['barbell_curl', 3, 60],
     ['barbell_lunge', 3, 60, { target: '每邊 8~12 下 · 可改啞鈴版' }],
-    ['lat_pulldown', 4, 90, { target: '8~12 下 · 可改引體向上' }],
+    ['pull_up', 4, 90, { target: '8~12 下' }],
     ['seated_sa_db_ohp', 3, 60, { target: '每邊 8~12 下' }],
     ['db_romanian_deadlift', 3, 90, { target: '10 下' }],
     ['cable_face_pull', 3, 60, { target: '15 下' }],
@@ -102,6 +102,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  12: { exercises: ['pull_up'], routines: [] },
   5: { exercises: ['hiit_interval'], routines: [] },
   4: {
     exercises: ['bed_knee_touch_crunch', 'bed_alt_leg_raise', 'bed_heel_touch_crunch', 'bed_glute_bridge', 'bed_bent_leg_crunch_l', 'bed_bent_leg_crunch_r', 'bed_bicycle_crunch', 'bed_reverse_crunch', 'bed_side_crunch_l', 'bed_side_crunch_r', 'bed_clasped_glute_bridge'],
@@ -137,7 +138,18 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 11;
+const DATA_VERSION = 12;
+
+// v12（使用者要求）：課表裡的滑輪下拉直接換成引體向上（組數、休息照舊，拿掉「可改引體向上」）；動作庫與過去紀錄的滑輪下拉都保留
+const dropPullUpNote = (t) => (t ? t.replace(/\s*[·・]\s*可改引體向上/, '').trim() : t);
+function upgradeV12(n) {
+  return { ...n, routines: n.routines.map((r) => ({ ...r, exercises: r.exercises.map((x) => {
+    if (x.exerciseId !== 'lat_pulldown') return x;
+    const { autoWarmup, ...rest } = x;
+    const t = dropPullUpNote(x.targetReps);
+    return { ...rest, exerciseId: 'pull_up', ...(t ? { targetReps: t } : { targetReps: undefined }) };
+  }) })) };
+}
 
 // v11（使用者要求）：引體向上是用輔助機做的，重量越大越輕鬆；名稱有「輔助」的動作也一起標上（使用者自己設過的不動）
 const isAssistedEx = (e) => e.trackingType === 'weight_reps' && e.assisted === undefined && (e.id === 'pull_up' || /輔助/.test(e.name || ''));
@@ -242,6 +254,7 @@ export function migrate(d) {
   if (v < 9) res = upgradeV9(res);
   if (v < 10) res = upgradeV10(res);
   if (v < 11) res = upgradeV11(res);
+  if (v < 12) res = upgradeV12(res);
   return res;
 }
 
