@@ -10,7 +10,7 @@ import { useStore, lastRecord, useNow } from './store.jsx';
 import { Sheet, Stepper, Toggle, Segmented, useDialog, cx, Empty } from './ui.jsx';
 import { ExercisePicker, CatTag } from './exercises.jsx';
 import { BackfillSetup } from './backfill.jsx';
-import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession } from './hiit.jsx';
+import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession, audioSessionFor } from './hiit.jsx';
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
@@ -86,6 +86,7 @@ export function WorkoutTab() {
   const [sportOpen, setSportOpen] = useState(false);
   const exMap = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])), [exercises]);
   const autoPlay = async (r) => {
+    audioSessionFor(settings.hiit?.music);
     unlockAudio();
     if (hiit && !hiit.finished && !(await confirm({ title: '已有進行中的計時', message: '要放棄目前的計時並開始這個課表嗎？', danger: true, okText: '開始' }))) return;
     const ints = buildRoutineIntervals(r, exMap, settings.hiit?.prep ?? 10);

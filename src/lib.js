@@ -191,10 +191,37 @@ export const unlockAudio = () => {
     if (ctx.state === 'suspended') ctx.resume();
   } catch {}
 };
+export const audioCtx = () => { unlockAudio(); return ctx; };
+// iPhone（Safari 16.4+）：'playback' 靜音模式也會響但會讓其他 App 的音樂暫停；
+// 'ambient' 可以疊在 Spotify / Apple Music 上，但會被靜音模式關掉；'auto' 為預設
+export const setAudioSession = (type) => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch {} };
+// 背景音樂在提示音響時自動壓低（music.js 註冊）
+let duckFn = null;
+export const setDuck = (f) => { duckFn = f; };
+// 30 秒提示：兩聲上揚的音，和倒數、換段的嗶聲區分
+export const chime = (freqs = [784, 1175], len = 0.13) => {
+  try {
+    unlockAudio();
+    if (!ctx) return;
+    duckFn?.(freqs.length * (len + 0.05) + 0.2);
+    const t0 = ctx.currentTime + 0.02;
+    freqs.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      const st = t0 + i * (len + 0.05);
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.exponentialRampToValueAtTime(0.5, st + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + len + 0.1);
+      o.connect(g).connect(ctx.destination);
+      o.start(st); o.stop(st + len + 0.15);
+    });
+  } catch {}
+};
 export const beep = (times = 3, freq = 880, len = 0.18) => {
   try {
     unlockAudio();
     if (!ctx) return;
+    duckFn?.(times * (len + 0.12) + 0.15);
     const t0 = ctx.currentTime + 0.02;
     for (let i = 0; i < times; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain();

@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Play, Pause, SkipForward, SkipBack, Plus, ChevronUp, ChevronDown, Timer, Check, Save } from 'lucide-react';
+import { X, Play, Pause, SkipForward, SkipBack, Plus, ChevronUp, ChevronDown, Timer, Check, Save, Music, VolumeX, Bell } from 'lucide-react';
 import { useStore, useNow } from './store.jsx';
-import { Sheet, Stepper, Chip, useDialog, cx } from './ui.jsx';
+import { Sheet, Stepper, Chip, Segmented, useDialog, cx } from './ui.jsx';
 import { ExercisePicker } from './exercises.jsx';
-import { uid, ymd, fmtClock, fmtSec, fmtDur, unlockAudio, beep, vibrate } from './lib.js';
+import { uid, ymd, fmtClock, fmtSec, fmtDur, unlockAudio, beep, chime, vibrate, setAudioSession } from './lib.js';
+import { startMusic, stopMusic, setMusicPhase, setMusicVolume } from './music.js';
 
 export const HIIT_EXERCISE_ID = 'hiit_interval';
 
@@ -61,6 +62,60 @@ export const newSession = (title, intervals) => ({
 
 const total = (ints) => ints.reduce((a, x) => a + x.secs, 0);
 
+// 內建節拍用 'playback'（靜音模式也會響）；用自己的音樂 App 時用 'ambient'，提示音才能疊在音樂上
+export const audioSessionFor = (music) => setAudioSession(music === 'beat' ? 'playback' : music === 'own' ? 'ambient' : 'auto');
+
+const openMusicApp = (url) => { try { window.location.href = url; } catch {} };
+
+// 30 秒提示：'every' = 動作每做滿 30 秒；'remain' = 動作剩 30 秒
+export const cue30At = (mode, secs, remain) => {
+  if (mode === 'every') { const el = secs - remain; return el > 0 && el % 30 === 0 && remain > 3; }
+  if (mode === 'remain') return remain === 30 && secs > 35;
+  return false;
+};
+
+// ---------- 音樂與 30 秒提示選項（設定畫面與播放畫面共用） ----------
+export function AudioOptions({ value, onChange }) {
+  const music = value.music || 'off';
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="text-[13px] font-semibold text-muted mb-2">背景音樂</div>
+        <Segmented value={music} onChange={(v) => { audioSessionFor(v); unlockAudio(); onChange({ music: v }); }}
+          options={[{ value: 'off', label: '不要' }, { value: 'beat', label: '內建節拍' }, { value: 'own', label: '我的音樂 App' }]} />
+        {music === 'beat' && (
+          <div className="mt-3">
+            <div className="flex items-center justify-between">
+              <div className="text-[15px]">音樂音量</div>
+              <Stepper value={Math.round((value.musicVol ?? 0.5) * 100)} min={10} max={100} step={10} fmt={(v) => `${v}%`}
+                onChange={(v) => onChange({ musicVol: v / 100 })} label="音樂音量" />
+            </div>
+            <p className="text-[13px] text-muted mt-2">124 BPM 電子節拍，App 內即時合成。動作時節奏全開，休息時自動變輕；提示音響起時音樂會自動壓低。用內建節拍時，iPhone 開著靜音模式也會出聲。</p>
+          </div>
+        )}
+        {music === 'own' && (
+          <div className="mt-3">
+            <div className="grid grid-cols-2 gap-2">
+              <button id="open-spotify" className="btn btn-ghost h-11" onClick={() => openMusicApp('spotify:')}>開啟 Spotify</button>
+              <button id="open-apple-music" className="btn btn-ghost h-11" onClick={() => openMusicApp('music://')}>開啟 Apple Music</button>
+            </div>
+            <p className="text-[13px] text-muted mt-2">先在音樂 App 按播放，再回到 FitLog 開始計時；提示音會疊在你的音樂上。計時中 FitLog 要留在畫面上（螢幕會保持亮著），切到別的 App 時聽不到提示音。iPhone 開著靜音模式時網頁提示音不會響。</p>
+          </div>
+        )}
+      </div>
+      <div>
+        <div className="text-[13px] font-semibold text-muted mb-2">30 秒提示音</div>
+        <Segmented value={value.cue30 || 'off'} onChange={(v) => onChange({ cue30: v })}
+          options={[{ value: 'off', label: '關' }, { value: 'every', label: '每 30 秒' }, { value: 'remain', label: '剩 30 秒' }]} />
+        <div className="flex items-center gap-2 mt-2">
+          <p className="flex-1 text-[13px] text-muted">{value.cue30 === 'remain' ? '動作超過 35 秒時，剩 30 秒響兩聲。' : value.cue30 === 'every' ? '動作每做滿 30 秒響兩聲（例如 60 秒的棒式在 30 秒響）。' : '只在換段與最後 3 秒倒數時響。'}</p>
+          <button id="cue30-test" className="btn btn-ghost h-9 px-3 text-[13px]" onClick={() => chime()}><Bell size={15} /> 試聽</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ================= 設定畫面 =================
 export function HiitSetup({ open, onClose }) {
   const { settings, setSettings, exercises, setHiit, hiit } = useStore();
@@ -75,6 +130,7 @@ export function HiitSetup({ open, onClose }) {
   const move = (i, d) => setCfg((c) => { const a = [...c.exercises]; const j = i + d; if (j < 0 || j >= a.length) return c; [a[i], a[j]] = [a[j], a[i]]; return { ...c, exercises: a }; });
 
   const start = async () => {
+    audioSessionFor(cfg.music);
     unlockAudio();
     if (hiit && !hiit.finished && !(await confirm({ title: '已有進行中的計時', message: '要放棄目前的計時並重新開始嗎？', danger: true, okText: '重新開始' }))) return;
     setSettings({ hiit: cfg });
@@ -117,6 +173,10 @@ export function HiitSetup({ open, onClose }) {
         {!cfg.exercises.length && <p className="text-[13px] text-muted px-1">不選動作就是單純的間歇計時，畫面只顯示「動作 / 休息」。</p>}
       </div>
 
+      <div className="card p-4 mt-5" id="hiit-audio">
+        <AudioOptions value={cfg} onChange={(v) => setCfg((c) => ({ ...c, ...v }))} />
+      </div>
+
       <div className="card p-4 mt-5 flex items-center gap-3">
         <div className="flex-1">
           <div className="text-[12px] text-muted">總時間</div>
@@ -146,10 +206,14 @@ const PHASE = {
 };
 
 export function HiitPlayer() {
-  const { hiit: p, setHiit, exercises, settings, addLog, logs, autoBackup } = useStore();
+  const { hiit: p, setHiit, exercises, settings, setSettings, addLog, logs, autoBackup } = useStore();
   const { confirm, notify } = useDialog();
   const now = useNow(p.running && !p.finished, 200);
   const tickRef = useRef('');
+  const cueRef = useRef('');
+  const [audioOpen, setAudioOpen] = useState(false);
+  const hs = settings.hiit || {};
+  const setHs = (v) => setSettings({ hiit: { ...settings.hiit, ...v } });
   const ints = p.intervals;
   const cur = ints[p.idx];
   const remainMs = p.finished ? 0 : p.running ? Math.max(0, p.endAt - now) : p.remain;
@@ -172,6 +236,14 @@ export function HiitPlayer() {
     return () => { document.removeEventListener('visibilitychange', onVis); try { lock?.release(); } catch {} };
   }, []);
 
+  // 背景音樂：計時進行中才播，暫停、結束或離開就停
+  const musicOn = hs.music === 'beat' && p.running && !p.finished;
+  useEffect(() => { audioSessionFor(hs.music); }, [hs.music]);
+  useEffect(() => () => { stopMusic(); setAudioSession('auto'); }, []);
+  useEffect(() => { if (musicOn) startMusic(cur.type, hs.musicVol ?? 0.5); else stopMusic(); }, [musicOn]); // eslint-disable-line
+  useEffect(() => { setMusicPhase(cur.type); }, [cur.type]);
+  useEffect(() => { setMusicVolume(hs.musicVol ?? 0.5); }, [hs.musicVol]);
+
   const cue = (type) => {
     if (type === 'work') { if (settings.sound) beep(1, 1175, 0.5); if (settings.vibrate) vibrate(400); }
     else if (type === 'rest') { if (settings.sound) beep(2, 660, 0.16); if (settings.vibrate) vibrate([150, 80, 150]); }
@@ -186,6 +258,11 @@ export function HiitPlayer() {
       const n = Math.ceil((p.endAt - t) / 1000);
       const k = `${p.idx}-${n}`;
       if (n <= 3 && n > 0 && tickRef.current !== k) { tickRef.current = k; if (settings.sound) beep(1, 660, 0.08); }
+      if (ints[p.idx].type === 'work' && cueRef.current !== k && cue30At(hs.cue30, ints[p.idx].secs, n)) {
+        cueRef.current = k;
+        if (settings.sound) chime();
+        if (settings.vibrate) vibrate([120, 60, 120]);
+      }
       return;
     }
     let idx = p.idx, endAt = p.endAt;
@@ -297,7 +374,9 @@ export function HiitPlayer() {
           <div className={cx('text-[13px] truncate', onWork ? 'text-black/70' : 'text-muted')}>{p.title}</div>
           <div className="text-[14px] font-semibold tabular-nums">已進行 {fmtClock(elapsedTotal)} · 剩 {fmtClock(leftTotal)}</div>
         </div>
-        <div className="w-11" />
+        <button id="hiit-audio-open" className={cx('icon-btn', onWork ? 'active:bg-black/10' : '')} onClick={() => setAudioOpen(true)} aria-label="音樂與提示音">
+          {hs.music === 'off' ? <VolumeX size={24} /> : <Music size={24} />}
+        </button>
       </div>
 
       <div className="flex-1 flex flex-col items-center justify-center px-5 min-h-0">
@@ -330,6 +409,12 @@ export function HiitPlayer() {
           </button>
           <button className={cx('w-16 h-16 rounded-full flex items-center justify-center', onWork ? 'bg-black/10' : 'bg-white/10')} onClick={skip} aria-label="跳到下一段"><SkipForward size={26} fill="currentColor" /></button>
         </div>
+      </div>
+      <div className="text-white">
+        <Sheet open={audioOpen} onClose={() => setAudioOpen(false)} title="音樂與提示音" full={false}>
+          <AudioOptions value={hs} onChange={setHs} />
+          <div className="h-4" />
+        </Sheet>
       </div>
     </div>
   );

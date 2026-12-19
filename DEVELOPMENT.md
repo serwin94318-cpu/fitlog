@@ -69,7 +69,8 @@ fitlog/
 │  ├─ history.jsx       歷史月曆、每次紀錄、每週趨勢
 │  ├─ exercises.jsx     動作庫與每個動作的圖表
 │  ├─ settings.jsx      設定、備份、Apple 健康、iCloud
-│  ├─ hiit.jsx          HIIT 計時器
+│  ├─ hiit.jsx          HIIT 計時器（含 30 秒提示、音樂選項）
+│  ├─ music.js          循環訓練的內建背景節拍（Web Audio 合成）
 │  ├─ sport.jsx         記錄羽球、訓練負荷卡片
 │  ├─ readiness.jsx     訓練前狀態檢查
 │  ├─ matches.jsx       比賽行事曆
