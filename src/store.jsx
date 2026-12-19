@@ -4,7 +4,8 @@ import { runICloudBackup } from './backup.js';
 
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
-const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er'];
+const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
+  'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation'];
 // 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
 const ASSISTED_IDS = ['pull_up'];
 const E = (id, name, category, trackingType, targetMuscle) => ({
@@ -75,6 +76,13 @@ export const SEED_EXERCISES = [
   E('cross_body_stretch', '抱臂肩後伸展', '伸展', 'time', '後肩'),
   E('hamstring_stretch', '坐姿腿後側伸展', '伸展', 'time', '腿後側'),
   E('forearm_stretch', '前臂伸展（掌心朝上、朝下各一次）', '伸展', 'time', '前臂'),
+  // v16（使用者要求）：羽球手臂與小臂專項（啞鈴）；小臂、肩外旋用很輕的啞鈴，每次加 1 kg
+  { ...E('db_forearm_rotation', '啞鈴前臂旋轉（內旋/外旋）', '重訓', 'weight_reps', '小臂/旋轉肌'), step: 1 },
+  { ...E('db_wrist_curl', '啞鈴腕屈肌彎舉（掌心朝上）', '重訓', 'weight_reps', '小臂前側'), step: 1 },
+  { ...E('db_reverse_wrist_curl', '啞鈴腕伸肌彎舉（掌心朝下）', '重訓', 'weight_reps', '小臂後側'), step: 1 },
+  E('db_hammer_curl', '啞鈴錘式彎舉（Hammer Curl）', '重訓', 'weight_reps', '二頭肌/小臂'),
+  E('sa_db_overhead_triceps_ext', '單臂啞鈴過頭三頭伸展', '重訓', 'weight_reps', '三頭肌'),
+  { ...E('db_external_rotation', '啞鈴肩外旋（旋轉肌防傷）', '重訓', 'weight_reps', '肩袖穩定'), step: 1 },
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註 }]
@@ -145,6 +153,15 @@ export const SEED_ROUTINES = [
     ['footwork_shadow', 4, 30, { duration: 20, target: '步法節奏 20 秒' }],
   ]) },
   // 打完球恢復伸展：小腿、腿後側、髖、臀、後肩、胸椎、前臂
+  // v16（使用者要求）：羽球手臂與小臂專項（啞鈴）
+  R('rt_badminton_arm_forearm', '羽球手臂與小臂專項（啞鈴）', [
+    ['db_forearm_rotation', 3, 45, { target: '每邊 12~15 下' }],
+    ['db_wrist_curl', 3, 45, { target: '15 下' }],
+    ['db_reverse_wrist_curl', 3, 45, { target: '15 下' }],
+    ['db_hammer_curl', 3, 60, { target: '12 下' }],
+    ['sa_db_overhead_triceps_ext', 3, 60, { target: '每邊 12 下' }],
+    ['db_external_rotation', 2, 45, { target: '每邊 15 下' }],
+  ]),
   R('rt_post_badminton_stretch', '打完球恢復伸展', [
     ['calf_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
     ['hamstring_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
@@ -159,6 +176,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  16: { exercises: ['db_forearm_rotation', 'db_wrist_curl', 'db_reverse_wrist_curl', 'db_hammer_curl', 'sa_db_overhead_triceps_ext', 'db_external_rotation'], routines: ['rt_badminton_arm_forearm'] },
   15: { exercises: ['seated_leg_curl', 'cross_body_stretch', 'hamstring_stretch', 'forearm_stretch'], routines: [] },
   13: {
     exercises: ['band_external_rotation', 'prone_ytw', 'band_pull_apart', 'side_lying_db_er', 'squat_jump', 'skater_jump', 'split_jump', 'footwork_shadow', 'jumping_jack', 'walking_lunge_twist', 'calf_stretch', 'pigeon_stretch', 'open_book', 'hip_flexor_stretch', 'child_pose'],
@@ -200,7 +218,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 15;
+const DATA_VERSION = 16;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下

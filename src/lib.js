@@ -391,7 +391,8 @@ export const MUSCLE_REGIONS = [
 ];
 // 動作的目標肌群文字 → 熱力圖區塊
 const MUSCLE_MAP = [
-  [/胸/, ['chest']], [/後三角/, ['rear']], [/^(肩膀|三角|肩)$/, ['shoulders']], [/二頭/, ['biceps']], [/三頭/, ['triceps']], [/前臂|握力/, ['forearms']],
+  [/胸/, ['chest']], [/後三角/, ['rear']], [/^(肩膀|三角|肩)$/, ['shoulders']], [/二頭/, ['biceps']], [/三頭/, ['triceps']], [/前臂|小臂|握力/, ['forearms']],
+  [/肩袖|肩外旋/, ['rear']], [/^旋轉肌$/, []], // 「小臂/旋轉肌」的旋轉肌是前臂旋轉，已由「小臂」算到前臂，不能被當成側腹
   [/上背/, ['upperback']], [/^背部$|^背$/, ['lats', 'upperback']], [/背闊/, ['lats']], [/下背|腰部/, ['lowerback']],
   [/側腹|旋轉/, ['obliques']], [/核心|腹/, ['abs']],
   [/腿後/, ['hamstrings']], [/^腿部$|股四|大腿/, ['quads']], [/臀/, ['glutes']], [/小腿/, ['calves']],
