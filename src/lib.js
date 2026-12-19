@@ -235,6 +235,37 @@ export const beep = (times = 3, freq = 880, len = 0.18) => {
     }
   } catch {}
 };
+// ---------- 語音提示（瀏覽器內建語音，繁體中文優先） ----------
+let voice;
+const pickVoice = () => {
+  try {
+    const vs = speechSynthesis.getVoices();
+    voice = vs.find((v) => v.lang === 'zh-TW') || vs.find((v) => /zh[-_]HK/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null;
+  } catch {}
+};
+try { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); } catch {}
+export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
+// iPhone 要在使用者點擊時先講過一次，之後才能自動講
+export const unlockSpeech = () => {
+  try { if (!canSpeak()) return; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {}
+};
+export const speak = (text, delay = 0) => {
+  try {
+    if (!canSpeak() || !text) return;
+    const go = () => {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (!voice) pickVoice();
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || 'zh-TW';
+      u.rate = 1.05;
+      duckFn?.(text.length * 0.25 + 0.6);
+      speechSynthesis.speak(u);
+    };
+    delay ? setTimeout(go, delay) : go();
+  } catch {}
+};
+export const stopSpeech = () => { try { canSpeak() && speechSynthesis.cancel(); } catch {} };
 export const vibrate = (p) => { try { navigator.vibrate?.(p); } catch {} };
 export const alertDone = (settings) => {
   if (settings.sound) beep(3, 988);

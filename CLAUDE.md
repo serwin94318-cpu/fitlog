@@ -17,7 +17,7 @@
 - 課表可以標「固定輕量」（routine.light，例如賽前啟動）：不給進步建議、次數照課表目標、賽前不減量也不跳過動作
 - `matches.jsx`：比賽行事曆（存在 settings.matches）與首頁比賽卡片；賽前階段判斷在 lib.js 的 matchPhase
 - `musclemap.jsx`：肌群熱力圖；目標肌群文字對應到區塊的規則在 lib.js 的 MUSCLE_MAP / exerciseRegions
-- `hiit.jsx`：HIIT／循環計時（30 秒提示 settings.hiit.cue30、背景音樂 settings.hiit.music = off/beat/own）；`music.js`：內建節拍，用 Web Audio 即時合成，動作／休息時強弱不同
+- `hiit.jsx`：HIIT／循環計時（30 秒提示 settings.hiit.cue30、背景音樂 settings.hiit.music = off/beat/own、語音提示 settings.hiit.voice，台詞在 voiceLine；語音函式 speak 在 lib.js）；`music.js`：內建節拍，用 Web Audio 即時合成，動作／休息時強弱不同
 - `ai.jsx`：把紀錄整理成給 AI 分析的文字（buildAiPrompt）與「請 AI 分析」畫面
 - `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
 - `history.jsx`、`exercises.jsx`、`settings.jsx`、`charts.jsx`、`backfill.jsx`、`ui.jsx`

@@ -13,7 +13,7 @@ import { BackfillSetup } from './backfill.jsx';
 import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession, audioSessionFor } from './hiit.jsx';
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
-  unlockAudio, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
+  unlockAudio, unlockSpeech, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
   suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, SIDE_LABEL, reducedW, parseRepRange, stretchIdsOf, isGoalLog,
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
@@ -88,6 +88,7 @@ export function WorkoutTab() {
   const autoPlay = async (r) => {
     audioSessionFor(settings.hiit?.music);
     unlockAudio();
+    if (settings.hiit?.voice !== false) unlockSpeech();
     if (hiit && !hiit.finished && !(await confirm({ title: '已有進行中的計時', message: '要放棄目前的計時並開始這個課表嗎？', danger: true, okText: '開始' }))) return;
     const ints = buildRoutineIntervals(r, exMap, settings.hiit?.prep ?? 10);
     if (!ints.length) return;

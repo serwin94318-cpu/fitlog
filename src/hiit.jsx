@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Play, Pause, SkipForward, SkipBack, Plus, ChevronUp, ChevronDown, Timer, Check, Save, Music, VolumeX, Bell } from 'lucide-react';
 import { useStore, useNow } from './store.jsx';
-import { Sheet, Stepper, Chip, Segmented, useDialog, cx } from './ui.jsx';
+import { Sheet, Stepper, Chip, Segmented, Toggle, useDialog, cx } from './ui.jsx';
 import { ExercisePicker } from './exercises.jsx';
-import { uid, ymd, fmtClock, fmtSec, fmtDur, unlockAudio, beep, chime, vibrate, setAudioSession } from './lib.js';
+import { uid, ymd, fmtClock, fmtSec, fmtDur, unlockAudio, beep, chime, vibrate, setAudioSession, speak, unlockSpeech, stopSpeech, canSpeak } from './lib.js';
 import { startMusic, stopMusic, setMusicPhase, setMusicVolume } from './music.js';
 
 export const HIIT_EXERCISE_ID = 'hiit_interval';
@@ -74,6 +74,20 @@ export const cue30At = (mode, secs, remain) => {
   return false;
 };
 
+// ---------- 語音內容 ----------
+const named = (x) => x && x.name && x.name !== '動作';
+const spoken = (n) => n.replace(/\s*[（(][^）)]*[）)]/g, '').trim() || n;
+const secText = (s) => (s >= 60 && s % 60 === 0 ? `${s / 60} 分鐘` : s > 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`);
+export function voiceLine(ints, i) {
+  const x = ints[i];
+  if (!x) return '完成，辛苦了';
+  const nextWork = ints.slice(i + 1).find((y) => y.type === 'work');
+  const isLastWork = x.type === 'work' && !nextWork && ints.slice(0, i).some((y) => y.type === 'work');
+  if (x.type === 'work') return `${isLastWork ? (named(x) ? '最後一個，' : '最後一組，') : ''}${named(x) ? spoken(x.name) : '開始'}，${secText(x.secs)}`;
+  if (x.type === 'prep') return named(nextWork) ? `準備，第一個是${spoken(nextWork.name)}` : '準備';
+  return named(nextWork) ? `休息 ${secText(x.secs)}，下一個是${spoken(nextWork.name)}` : `休息 ${secText(x.secs)}`;
+}
+
 // ---------- 音樂與 30 秒提示選項（設定畫面與播放畫面共用） ----------
 export function AudioOptions({ value, onChange }) {
   const music = value.music || 'off';
@@ -103,6 +117,12 @@ export function AudioOptions({ value, onChange }) {
           </div>
         )}
       </div>
+      {canSpeak() && (
+        <div className="-my-2">
+          <Toggle checked={value.voice !== false} onChange={(v) => { onChange({ voice: v }); if (v) speak('語音提示已開啟，下一個是棒式'); else stopSpeech(); }}
+            label="語音提示" hint="唸出動作名稱；休息時預告下一個動作；30 秒提示也會用講的" />
+        </div>
+      )}
       <div>
         <div className="text-[13px] font-semibold text-muted mb-2">30 秒提示音</div>
         <Segmented value={value.cue30 || 'off'} onChange={(v) => onChange({ cue30: v })}
@@ -132,6 +152,7 @@ export function HiitSetup({ open, onClose }) {
   const start = async () => {
     audioSessionFor(cfg.music);
     unlockAudio();
+    if (cfg.voice !== false) unlockSpeech();
     if (hiit && !hiit.finished && !(await confirm({ title: '已有進行中的計時', message: '要放棄目前的計時並重新開始嗎？', danger: true, okText: '重新開始' }))) return;
     setSettings({ hiit: cfg });
     const title = `HIIT ${cfg.work}/${cfg.rest} × ${cfg.rounds}`;
@@ -239,12 +260,16 @@ export function HiitPlayer() {
   // 背景音樂：計時進行中才播，暫停、結束或離開就停
   const musicOn = hs.music === 'beat' && p.running && !p.finished;
   useEffect(() => { audioSessionFor(hs.music); }, [hs.music]);
-  useEffect(() => () => { stopMusic(); setAudioSession('auto'); }, []);
+  useEffect(() => () => { stopMusic(); stopSpeech(); setAudioSession('auto'); }, []);
+  // 剛按開始進來：唸出第一段
+  useEffect(() => { if (p.running && !p.finished && curElapsed < 1) say(p.idx); }, []); // eslint-disable-line
   useEffect(() => { if (musicOn) startMusic(cur.type, hs.musicVol ?? 0.5); else stopMusic(); }, [musicOn]); // eslint-disable-line
   useEffect(() => { setMusicPhase(cur.type); }, [cur.type]);
   useEffect(() => { setMusicVolume(hs.musicVol ?? 0.5); }, [hs.musicVol]);
 
-  const cue = (type) => {
+  const say = (i) => { if (hs.voice !== false) speak(voiceLine(ints, i), 600); };
+  const cue = (type, i) => {
+    if (i !== undefined || type === 'end') say(type === 'end' ? -1 : i);
     if (type === 'work') { if (settings.sound) beep(1, 1175, 0.5); if (settings.vibrate) vibrate(400); }
     else if (type === 'rest') { if (settings.sound) beep(2, 660, 0.16); if (settings.vibrate) vibrate([150, 80, 150]); }
     else if (type === 'end') { if (settings.sound) beep(4, 988, 0.2); if (settings.vibrate) vibrate([300, 120, 300, 120, 600]); }
@@ -262,6 +287,7 @@ export function HiitPlayer() {
         cueRef.current = k;
         if (settings.sound) chime();
         if (settings.vibrate) vibrate([120, 60, 120]);
+        if (hs.voice !== false) speak(hs.cue30 === 'remain' ? '剩 30 秒' : `${ints[p.idx].secs - n} 秒`, 500);
       }
       return;
     }
@@ -276,7 +302,7 @@ export function HiitPlayer() {
       cue('end');
       setHiit({ ...p, idx: ints.length - 1, done, running: false, finished: true, remain: 0 });
     } else {
-      if (t - p.endAt < 3000) cue(ints[idx].type);
+      if (t - p.endAt < 3000) cue(ints[idx].type, idx);
       setHiit({ ...p, idx, endAt, done });
     }
   }, [now]); // eslint-disable-line
@@ -284,12 +310,12 @@ export function HiitPlayer() {
   const toggle = () => {
     unlockAudio();
     if (p.running) setHiit({ ...p, running: false, remain: Math.max(0, p.endAt - Date.now()) });
-    else { setHiit({ ...p, running: true, endAt: Date.now() + p.remain }); if (curElapsed < 0.3) cue(cur.type); }
+    else { setHiit({ ...p, running: true, endAt: Date.now() + p.remain }); if (curElapsed < 0.3) cue(cur.type, p.idx); }
   };
   const goto = (idx, done) => {
     if (idx >= ints.length) { cue('end'); return setHiit({ ...p, done, idx: ints.length - 1, running: false, finished: true, remain: 0 }); }
     const ms = ints[idx].secs * 1000;
-    if (p.running) cue(ints[idx].type);
+    if (p.running) cue(ints[idx].type, idx);
     setHiit({ ...p, idx, done, endAt: Date.now() + ms, remain: ms });
   };
   const skip = () => {

@@ -200,7 +200,7 @@ const OLD_SEED_EX = /^ex_(bb_squat|bss|rdl|hip_thrust|bench|sa_db_press|db_ohp|d
 const OLD_SEED_RT = ['rt_legs', 'rt_home_db', 'rt_night'];
 
 export const DEFAULT_HEALTH = { enabled: false, auto: false, shortcut: 'FitLog 身體數據' };
-export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [], music: 'beat', musicVol: 0.5, cue30: 'every' };
+export const DEFAULT_HIIT = { work: 20, rest: 10, rounds: 8, roundRest: 0, prep: 10, exercises: [], music: 'beat', musicVol: 0.5, cue30: 'every', voice: true };
 export const DEFAULT_ICLOUD = { enabled: false, shortcut: 'FitLog 備份' };
 export const DEFAULT_AI = { weeks: 8, topics: ['review', 'stall', 'balance'], note: '' };
 export const DEFAULT_SETTINGS = {
