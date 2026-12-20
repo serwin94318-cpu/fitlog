@@ -186,10 +186,14 @@ export const CAT_COLOR = {
 // ---------- 提醒音效 / 震動 ----------
 let ctx;
 let lastResume = 0;
+let speakingUntil = 0;
+const speaking = () => Date.now() < speakingUntil || (typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending));
 // iPhone 換聲音模式、語音講話、來電時會把網頁音訊暫停（state = 'interrupted' / 'suspended'），要再叫醒
 export const resumeAudio = () => {
   try {
     if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    // 語音講話時不要搶聲音通道，等講完再恢復（否則 iPhone 可能把語音切掉）
+    if (speaking()) return;
     const now = Date.now();
     if (now - lastResume < 500) return;
     lastResume = now;
@@ -275,16 +279,18 @@ export const speak = (text, delay = 0) => {
   try {
     if (!canSpeak() || !text) return;
     const go = () => {
-      speechSynthesis.cancel();
+      // Safari：沒在講話時呼叫 cancel 再馬上 speak，有時新的那句會被吃掉
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       if (!voice) pickVoice();
       if (voice) u.voice = voice;
       u.lang = voice?.lang || 'zh-TW';
       u.rate = 1.05;
-      duckFn?.(text.length * 0.25 + 0.6);
-      u.onend = u.onerror = () => { setTimeout(resumeAudio, 100); setTimeout(resumeAudio, 700); };
+      const est = text.length * 0.28 + 0.8;
+      speakingUntil = Date.now() + est * 1000;
+      duckFn?.(est);
+      u.onend = u.onerror = () => { speakingUntil = 0; setTimeout(resumeAudio, 150); setTimeout(resumeAudio, 800); };
       speechSynthesis.speak(u);
-      setTimeout(resumeAudio, 400);
     };
     delay ? setTimeout(go, delay) : go();
   } catch {}
