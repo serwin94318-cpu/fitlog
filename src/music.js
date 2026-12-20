@@ -1,7 +1,7 @@
 // 循環訓練的內建背景節拍：用 Web Audio 即時合成，不需要下載任何音檔。
 // 動作時全開（大鼓、拍手、腳踏鈸、貝斯、琶音），休息／準備時只留和弦與輕的鈸，
 // 音量在提示音響起時自動壓低。
-import { audioCtx, setDuck } from './lib.js';
+import { audioCtx, setDuck, resumeAudio } from './lib.js';
 
 const BPM = 124;
 const STEP = 60 / BPM / 4; // 16 分音符
@@ -19,8 +19,9 @@ let phase = 'work', volume = 0.5, playing = false;
 const level = () => volume * 0.55;
 
 function setup() {
-  ctx = audioCtx();
-  if (!ctx) return false;
+  const c = audioCtx();
+  if (!c) return false;
+  if (c !== ctx) { ctx = c; bus = null; } // 音訊通道重建過（換聲音模式）
   if (!bus) {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4;
@@ -87,6 +88,8 @@ function schedule(i, t) {
 
 function pump() {
   if (!ctx) return;
+  if (audioCtx() !== ctx) { const ph = phase, v = volume; stopMusic(); startMusic(ph, v); return; } // 通道被換掉了：接到新的上
+  if (ctx.state !== 'running') { resumeAudio(); return; }
   const now = ctx.currentTime;
   // 畫面在背景時計時器會變慢：不要一次補一大串音
   if (nextTime < now - 0.05) nextTime = now + 0.05;
@@ -109,7 +112,8 @@ function duck(sec) {
 
 export function startMusic(ph = 'work', vol = volume) {
   phase = ph; volume = vol;
-  if (playing) { setMusicVolume(vol); return; }
+  if (playing && audioCtx() === ctx) { setMusicVolume(vol); return; }
+  if (playing) stopMusic();
   if (!setup()) return;
   master = ctx.createGain();
   master.gain.setValueAtTime(0.0001, ctx.currentTime);

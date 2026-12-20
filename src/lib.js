@@ -185,16 +185,38 @@ export const CAT_COLOR = {
 
 // ---------- 提醒音效 / 震動 ----------
 let ctx;
-export const unlockAudio = () => {
+let lastResume = 0;
+// iPhone 換聲音模式、語音講話、來電時會把網頁音訊暫停（state = 'interrupted' / 'suspended'），要再叫醒
+export const resumeAudio = () => {
   try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    const now = Date.now();
+    if (now - lastResume < 500) return;
+    lastResume = now;
+    ctx.resume().catch(() => {});
   } catch {}
 };
+export const unlockAudio = () => {
+  try {
+    if (!ctx || ctx.state === 'closed') {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx.onstatechange = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && document.visibilityState === 'visible') setTimeout(resumeAudio, 300); };
+    }
+    if (ctx.state !== 'running') { lastResume = 0; resumeAudio(); }
+  } catch {}
+};
+try { document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && setTimeout(resumeAudio, 200)); } catch {}
 export const audioCtx = () => { unlockAudio(); return ctx; };
 // iPhone（Safari 16.4+）：'playback' 靜音模式也會響但會讓其他 App 的音樂暫停；
 // 'ambient' 可以疊在 Spotify / Apple Music 上，但會被靜音模式關掉；'auto' 為預設
-export const setAudioSession = (type) => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch {} };
+// 換模式時把舊的音訊通道關掉，下一次 unlockAudio（在點擊當下）重建，新的模式才會生效
+export const setAudioSession = (type) => {
+  try {
+    if (!navigator.audioSession || navigator.audioSession.type === type) return;
+    navigator.audioSession.type = type;
+    if (ctx) { const old = ctx; ctx = null; old.onstatechange = null; old.close().catch(() => {}); }
+  } catch {}
+};
 // 背景音樂在提示音響時自動壓低（music.js 註冊）
 let duckFn = null;
 export const setDuck = (f) => { duckFn = f; };
@@ -260,7 +282,9 @@ export const speak = (text, delay = 0) => {
       u.lang = voice?.lang || 'zh-TW';
       u.rate = 1.05;
       duckFn?.(text.length * 0.25 + 0.6);
+      u.onend = u.onerror = () => { setTimeout(resumeAudio, 100); setTimeout(resumeAudio, 700); };
       speechSynthesis.speak(u);
+      setTimeout(resumeAudio, 400);
     };
     delay ? setTimeout(go, delay) : go();
   } catch {}

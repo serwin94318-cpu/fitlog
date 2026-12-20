@@ -393,7 +393,7 @@ export function HiitPlayer() {
   const big = Math.ceil(remainMs / 1000);
 
   return (
-    <div className={cx('fixed inset-0 z-50 flex flex-col pt-safe pb-safe-3 transition-colors duration-300', ph.bg, onWork ? 'text-black' : 'text-white')}>
+    <div onPointerDown={unlockAudio} className={cx('fixed inset-0 z-50 flex flex-col pt-safe pb-safe-3 transition-colors duration-300', ph.bg, onWork ? 'text-black' : 'text-white')}>
       <div className="flex items-center gap-2 px-3 h-16">
         <button className={cx('icon-btn', onWork ? 'active:bg-black/10' : '')} onClick={stop} aria-label="結束計時"><X size={26} /></button>
         <div className="flex-1 min-w-0 text-center">
