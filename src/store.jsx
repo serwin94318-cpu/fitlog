@@ -5,7 +5,7 @@ import { runICloudBackup } from './backup.js';
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
 const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
-  'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation'];
+  'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation', 'sa_db_row', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_woodchop'];
 // 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
 const ASSISTED_IDS = ['pull_up'];
 const E = (id, name, category, trackingType, targetMuscle) => ({
@@ -83,6 +83,14 @@ export const SEED_EXERCISES = [
   E('db_hammer_curl', '啞鈴錘式彎舉（Hammer Curl）', '重訓', 'weight_reps', '二頭肌/小臂'),
   E('sa_db_overhead_triceps_ext', '單臂啞鈴過頭三頭伸展', '重訓', 'weight_reps', '三頭肌'),
   { ...E('db_external_rotation', '啞鈴肩外旋（旋轉肌防傷）', '重訓', 'weight_reps', '肩袖穩定'), step: 1 },
+  // v17（使用者要求）：沒辦法去健身房時，在家用啞鈴替代 Day A / Day B 的動作
+  { ...E('slider_leg_curl', '毛巾滑步腿後勾', '徒手', 'weight_reps', '腿後側'), equipment: 'bodyweight', note: '仰躺、腳跟踩毛巾（或穿襪子）在光滑地板上，抬臀後腳跟往外滑到腿快打直，再勾回來；全程臀部不要掉下來。太簡單就改單腳。' },
+  { ...E('sa_db_row', '單臂啞鈴划船（扶椅子）', '重訓', 'weight_reps', '背部'), note: '一手一膝撐在椅子或沙發上，背打平，手肘往後口袋的方向拉，頂端停 1 秒。' },
+  { ...E('db_biceps_curl', '啞鈴二頭彎舉', '重訓', 'weight_reps', '二頭肌'), note: '手肘貼著身體不要往前，放下時慢 2～3 秒。' },
+  { ...E('sa_db_calf_raise', '單腳啞鈴提踵', '重訓', 'weight_reps', '小腿'), note: '同側手拿啞鈴、另一手扶牆，前腳掌站在階梯邊緣，腳跟放到最低再踮到最高，頂端停 1 秒。' },
+  { ...E('db_reverse_lunge', '啞鈴反向弓箭步', '重訓', 'weight_reps', '腿部/臀部'), note: '兩手各拿一個啞鈴往後跨步，前腳膝蓋對準腳尖，前腳跟發力站回來；比往前跨更不傷膝蓋。' },
+  { ...E('db_reverse_fly', '啞鈴俯身反向飛鳥', '重訓', 'weight_reps', '後三角/上背'), step: 1, note: '用很輕的啞鈴；俯身背打平、手肘微彎，往兩側打開到與身體同高，肩胛往後夾。' },
+  { ...E('db_woodchop', '啞鈴伐木（斜向轉體）', '核心', 'weight_reps', '旋轉核心'), note: '雙手拿一個啞鈴，從一側膝蓋外側斜向舉到另一側肩膀上方，用軀幹轉、腳跟著轉，手臂只是延伸。' },
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註 }]
@@ -113,6 +121,25 @@ export const SEED_ROUTINES = [
     ['cable_face_pull', 3, 60, { target: '15 下' }],
     ['barbell_curl', 3, 60],
     ['cable_woodchop', 3, 45, { target: '每邊 12~15 下' }],
+  ]),
+  // v17（使用者要求）：沒辦法去健身房時，在家用啞鈴練到 Day A / Day B 一樣的肌群
+  R('rt_home_day_a', '居家｜啞鈴 Day A（替代健身房 A）', [
+    ['db_goblet_squat', 4, 90, { target: '10~15 下 · 下去 3 秒' }],
+    ['bulgarian_split_squat', 3, 60, { target: '每邊 8~12 下 · 後腳放椅子' }],
+    ['slider_leg_curl', 3, 60, { target: '8~12 下 · 太輕改單腳' }],
+    ['sa_db_row', 3, 60, { target: '每邊 10~12 下' }],
+    ['db_floor_press', 3, 60, { target: '8~12 下' }],
+    ['db_biceps_curl', 3, 60, { target: '10~12 下' }],
+    ['sa_db_calf_raise', 3, 45, { target: '每邊 12~15 下' }],
+  ]),
+  R('rt_home_day_b', '居家｜啞鈴 Day B（替代健身房 B）', [
+    ['db_reverse_lunge', 3, 60, { target: '每邊 8~12 下' }],
+    ['db_bent_over_row', 4, 90, { target: '10~12 下 · 頂端停 1 秒' }],
+    ['seated_sa_db_ohp', 3, 60, { target: '每邊 8~12 下' }],
+    ['db_romanian_deadlift', 3, 90, { target: '10~12 下 · 下去 3 秒' }],
+    ['db_reverse_fly', 3, 60, { target: '15 下' }],
+    ['db_hammer_curl', 3, 60, { target: '10~12 下' }],
+    ['db_woodchop', 3, 45, { target: '每邊 12~15 下' }],
   ]),
   R('rt_home_db_circuit', '居家啞鈴循環', [
     ['db_goblet_squat', 3, 45], ['db_bent_over_row', 3, 45], ['db_floor_press', 3, 45],
@@ -176,6 +203,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  17: { exercises: ['slider_leg_curl', 'sa_db_row', 'db_biceps_curl', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_reverse_fly', 'db_woodchop', 'db_goblet_squat', 'bulgarian_split_squat', 'db_floor_press', 'db_bent_over_row', 'seated_sa_db_ohp', 'db_romanian_deadlift', 'db_hammer_curl'], routines: ['rt_home_day_a', 'rt_home_day_b'] },
   16: { exercises: ['db_forearm_rotation', 'db_wrist_curl', 'db_reverse_wrist_curl', 'db_hammer_curl', 'sa_db_overhead_triceps_ext', 'db_external_rotation'], routines: ['rt_badminton_arm_forearm'] },
   15: { exercises: ['seated_leg_curl', 'cross_body_stretch', 'hamstring_stretch', 'forearm_stretch'], routines: [] },
   13: {
@@ -218,7 +246,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 16;
+const DATA_VERSION = 17;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -237,6 +265,16 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v17：新加的居家 Day A / Day B 放在使用者的健身房 Day B 後面，方便找
+function upgradeV17(n) {
+  const ids = ['rt_home_day_a', 'rt_home_day_b'];
+  const added = n.routines.filter((r) => ids.includes(r.id));
+  const at = n.routines.findIndex((r) => r.id === 'rt_gym_day_b');
+  if (!added.length || at < 0) return n;
+  const rest = n.routines.filter((r) => !ids.includes(r.id));
+  const j = rest.findIndex((r) => r.id === 'rt_gym_day_b') + 1;
+  return { ...n, routines: [...rest.slice(0, j), ...added, ...rest.slice(j)] };
+}
 function upgradeV15(n) {
   const routines = n.routines.map((r) => {
     let ex = r.exercises;
@@ -391,6 +429,7 @@ export function migrate(d) {
   if (v < 12) res = upgradeV12(res);
   if (v < 14) res = upgradeV14(res);
   if (v < 15) res = upgradeV15(res);
+  if (v < 17) res = upgradeV17(res);
   return res;
 }
 
