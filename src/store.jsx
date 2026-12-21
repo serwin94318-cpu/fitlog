@@ -91,15 +91,22 @@ export const SEED_EXERCISES = [
   { ...E('db_reverse_lunge', '啞鈴反向弓箭步', '重訓', 'weight_reps', '腿部/臀部'), note: '兩手各拿一個啞鈴往後跨步，前腳膝蓋對準腳尖，前腳跟發力站回來；比往前跨更不傷膝蓋。' },
   { ...E('db_reverse_fly', '啞鈴俯身反向飛鳥', '重訓', 'weight_reps', '後三角/上背'), step: 1, note: '用很輕的啞鈴；俯身背打平、手肘微彎，往兩側打開到與身體同高，肩胛往後夾。' },
   { ...E('db_woodchop', '啞鈴伐木（斜向轉體）', '核心', 'weight_reps', '旋轉核心'), note: '雙手拿一個啞鈴，從一側膝蓋外側斜向舉到另一側肩膀上方，用軀幹轉、腳跟著轉，手臂只是延伸。' },
+  // v18（使用者要求）：早晨燃脂階梯 10→60（徒手，算次數）
+  { ...E('push_up', '伏地挺身', '徒手', 'weight_reps', '胸部/三頭肌'), equipment: 'bodyweight', note: '身體從頭到腳跟一直線，胸口下到離地一個拳頭；做不到 10 下就改跪姿。' },
+  { ...E('bw_squat', '徒手深蹲', '徒手', 'weight_reps', '腿部/臀部'), equipment: 'bodyweight', note: '腳與肩同寬、膝蓋對準腳尖，蹲到大腿約與地面平行，腳跟不要離地。' },
+  { ...E('mountain_climber', '登山跑', '徒手', 'weight_reps', '核心'), equipment: 'bodyweight', note: '手在肩膀正下方，臀部不要翹高，左右腳輪流往胸口帶；左右各算一下。' },
+  { ...E('jumping_jack_reps', '開合跳（算次數）', '有氧', 'weight_reps', '全身燃脂'), equipment: 'bodyweight', note: '用前腳掌輕跳落地；樓下有鄰居可以改成不跳的「踏步開合」。' },
+  { ...E('high_knees', '原地高抬腿', '有氧', 'weight_reps', '全身燃脂'), equipment: 'bodyweight', note: '膝蓋抬到腰的高度，手臂跟著擺；左右各算一下。' },
 ];
 
-// [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註 }]
+// [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註, ss: 和下一個動作組成超級組 }]
 const R = (id, name, list) => ({
   id, name, builtin: true,
   exercises: list.map(([exerciseId, defaultSets, defaultRestSeconds, o = {}]) => ({
     exerciseId, defaultSets, defaultRestSeconds,
     ...(o.duration ? { defaultDuration: o.duration } : {}),
     ...(o.target ? { targetReps: o.target } : {}),
+    ...(o.ss ? { ssNext: true } : {}),
   })),
 });
 export const SEED_ROUTINES = [
@@ -144,6 +151,15 @@ export const SEED_ROUTINES = [
   R('rt_home_db_circuit', '居家啞鈴循環', [
     ['db_goblet_squat', 3, 45], ['db_bent_over_row', 3, 45], ['db_floor_press', 3, 45],
     ['db_thruster', 3, 45, { duration: 45 }], ['db_russian_twist', 3, 30, { duration: 45 }],
+  ]),
+  // v18（使用者要求，來自影片）：6 個動作 10→20→30→40→50 下、最後平板 60 秒，串成一個循環，做完一輪才休息
+  R('rt_morning_ladder', '早晨燃脂階梯（10→60）', [
+    ['push_up', 3, 15, { target: '10 下', ss: true }],
+    ['bw_squat', 3, 15, { target: '20 下', ss: true }],
+    ['mountain_climber', 3, 15, { target: '30 下（左右各算一下）', ss: true }],
+    ['jumping_jack_reps', 3, 15, { target: '40 下', ss: true }],
+    ['high_knees', 3, 15, { target: '50 下（左右各算一下）', ss: true }],
+    ['plank', 3, 60, { duration: 60, target: '60 秒 · 做完休息 1 分鐘再下一輪' }],
   ]),
   R('rt_bed_core_10min', '躺床核心訓練（10分鐘）', [
     ...['bed_knee_touch_crunch', 'bed_alt_leg_raise', 'bed_heel_touch_crunch', 'bed_glute_bridge',
@@ -203,6 +219,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  18: { exercises: ['push_up', 'bw_squat', 'mountain_climber', 'jumping_jack_reps', 'high_knees', 'plank'], routines: ['rt_morning_ladder'] },
   17: { exercises: ['slider_leg_curl', 'sa_db_row', 'db_biceps_curl', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_reverse_fly', 'db_woodchop', 'db_goblet_squat', 'bulgarian_split_squat', 'db_floor_press', 'db_bent_over_row', 'seated_sa_db_ohp', 'db_romanian_deadlift', 'db_hammer_curl'], routines: ['rt_home_day_a', 'rt_home_day_b'] },
   16: { exercises: ['db_forearm_rotation', 'db_wrist_curl', 'db_reverse_wrist_curl', 'db_hammer_curl', 'sa_db_overhead_triceps_ext', 'db_external_rotation'], routines: ['rt_badminton_arm_forearm'] },
   15: { exercises: ['seated_leg_curl', 'cross_body_stretch', 'hamstring_stretch', 'forearm_stretch'], routines: [] },
@@ -246,7 +263,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 17;
+const DATA_VERSION = 18;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
