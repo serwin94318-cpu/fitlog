@@ -6,10 +6,12 @@ import { runICloudBackup } from './backup.js';
 // 左右分開做的預設動作（訓練量 ×2）
 const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
   'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation', 'sa_db_row', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_woodchop'];
+// 單側的手臂動作：預設每組分左、右記錄（持拍手和非持拍手常常不一樣強）
+const SPLIT_IDS = ['single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation'];
 // 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
 const ASSISTED_IDS = ['pull_up'];
 const E = (id, name, category, trackingType, targetMuscle) => ({
-  id, name, category, trackingType, targetMuscle, builtin: true, ...(UNILATERAL_IDS.includes(id) ? { unilateral: true } : {}),
+  id, name, category, trackingType, targetMuscle, builtin: true, ...(UNILATERAL_IDS.includes(id) ? { unilateral: true } : {}), ...(SPLIT_IDS.includes(id) ? { splitSides: true } : {}),
   ...(ASSISTED_IDS.includes(id) ? { assisted: true, equipment: 'machine' } : {}),
 });
 export const SEED_EXERCISES = [
@@ -263,7 +265,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 18;
+const DATA_VERSION = 19;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -282,6 +284,10 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v19（使用者要求）：單側的手臂動作預設每組分左、右記錄；使用者自己設過、或已經取消單側的不動
+function upgradeV19(n) {
+  return { ...n, exercises: n.exercises.map((e) => (e.builtin && SPLIT_IDS.includes(e.id) && e.unilateral && e.splitSides === undefined ? { ...e, splitSides: true } : e)) };
+}
 // v17：新加的居家 Day A / Day B 放在使用者的健身房 Day B 後面，方便找
 function upgradeV17(n) {
   const ids = ['rt_home_day_a', 'rt_home_day_b'];
@@ -447,6 +453,7 @@ export function migrate(d) {
   if (v < 14) res = upgradeV14(res);
   if (v < 15) res = upgradeV15(res);
   if (v < 17) res = upgradeV17(res);
+  if (v < 19) res = upgradeV19(res);
   return res;
 }
 

@@ -82,7 +82,7 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
   const equip = exEquip(f);
   const save = () => {
     if (!f.name.trim()) return notify('請輸入動作名稱', 'err');
-    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral, assisted: f.trackingType === 'weight_reps' && !!f.assisted };
+    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral, splitSides: !!(f.unilateral && f.splitSides), assisted: f.trackingType === 'weight_reps' && !!f.assisted };
     saveExercise(ex);
     notify(initial ? '已更新動作' : '已新增動作');
     onSaved?.(ex.id);
@@ -120,6 +120,9 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
       )}
       <div className="card mt-3 px-4">
         <Toggle checked={!!f.unilateral} onChange={set('unilateral')} label="單側動作（左右分開做）" hint="沒標左右的組算兩邊，訓練量 ×2；也能在組號選單標成只做左或右" />
+        {f.unilateral && (
+          <Toggle checked={!!f.splitSides} onChange={set('splitSides')} label="每組分左、右記錄" hint="每組變成左、右兩列，可以各填重量和次數（例如持拍手比較強）；做完左邊直接換右邊，兩邊做完才休息，「上次」也是左對左、右對右" />
+        )}
         {f.trackingType === 'weight_reps' && (
           <Toggle checked={!!f.assisted} label="輔助重量（數字越大越輕鬆）" hint="例如輔助引體向上機：進步時建議減少輔助，PR 是最少的輔助，不算訓練容量"
             onChange={(v) => setF((x) => ({ ...x, assisted: v,
@@ -207,7 +210,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
   return (
     <Sheet open onClose={onClose} title={ex.name}
       action={<button className="icon-btn" onClick={onEdit} aria-label="編輯"><Pencil size={20} /></button>}>
-      <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">單側 ×2</span>}{ex.assisted && <span className="inline-flex items-center h-6 px-2 rounded-md border border-amber-400/40 bg-amber-400/10 text-amber-300 text-[12px] font-medium">輔助重量</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
+      <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">{ex.splitSides ? '單側 · 分左右' : '單側 ×2'}</span>}{ex.assisted && <span className="inline-flex items-center h-6 px-2 rounded-md border border-amber-400/40 bg-amber-400/10 text-amber-300 text-[12px] font-medium">輔助重量</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
       {ex.note && <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/5 px-3 py-2 text-[14px] text-amber-200 flex items-start gap-1.5"><StickyNote size={15} className="shrink-0 mt-0.5" />{ex.note}</div>}
 
       <div className="flex items-center gap-1.5 mt-5 mb-2 px-1 text-[13px] font-semibold text-muted"><Trophy size={15} className="text-accent" /> 個人紀錄（PR）</div>

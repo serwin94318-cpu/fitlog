@@ -23,9 +23,14 @@ import { MatchSheet, MatchCard } from './matches.jsx';
 
 // ---------- 建立一個進行中的訓練 ----------
 const newSet = () => ({ id: uid('s'), weight: '', reps: '', duration: '', completed: false });
-const makeItem = (exerciseId, sets = 3, restSeconds = 90, defaultDuration = null, targetReps = '') => ({
-  key: uid('it'), exerciseId, restSeconds, defaultDuration, targetReps, sets: Array.from({ length: Math.max(1, sets) }, newSet),
+// 單側動作開了「每組分左、右記錄」：每一組是左、右兩列
+export const splitSides = (ex) => !!(ex?.unilateral && ex?.splitSides);
+const setRow = (split) => (split ? [{ ...newSet(), side: 'L' }, { ...newSet(), side: 'R' }] : [newSet()]);
+const makeItem = (exerciseId, sets = 3, restSeconds = 90, defaultDuration = null, targetReps = '', split = false) => ({
+  key: uid('it'), exerciseId, restSeconds, defaultDuration, targetReps, sets: Array.from({ length: Math.max(1, sets) }, () => setRow(split)).flat(),
 });
+// 已完成幾「組」：緊接在左邊後面的右邊算同一組
+const doneUnits = (sets) => sets.filter((x, i) => x.completed && !(x.side === 'R' && sets[i - 1]?.side === 'L')).length;
 const warmRows = (ws, unit) => ws.map((z) => ({ ...newSet(), isWarmup: true, weight: String(round1(toUnit(z.weight, unit))), reps: String(z.reps) }));
 
 // ctx：{ logs, exercises, before, reduce }，用來替勾了「自動熱身組」的動作算好熱身組（before = 只看這個時間以前的紀錄；reduce = 減量，熱身組跟著正式組降 10%）
@@ -41,8 +46,8 @@ export const buildWorkout = (routine, settings, ctx = {}) => {
     rest: null,
     ...(routine?.light ? { light: true } : {}), // 固定輕量：不給進步建議、次數照課表
     items: routine ? routine.exercises.map((x) => {
-      const it = { ...makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || ''), ssNext: !!x.ssNext };
       const ex = exMap[x.exerciseId];
+      const it = { ...makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || '', splitSides(ex)), ssNext: !!x.ssNext };
       if (x.autoWarmup && !routine.light && ex && ex.trackingType !== 'time') {
         const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex), ex.assisted);
         const top = sug?.newW || 0;
@@ -124,9 +129,11 @@ export function WorkoutTab() {
       w.items = w.items.map((it) => {
         if (exercises.find((e) => e.id === it.exerciseId)?.trackingType === 'time') return it;
         const work = it.sets.filter((s) => !s.isWarmup);
-        if (work.length <= 1) return it;
-        const last = work[work.length - 1].id;
-        return { ...it, sets: it.sets.filter((s) => s.id !== last) };
+        if (doneUnits(work.map((x) => ({ ...x, completed: true }))) <= 1) return it;
+        // 分左右的動作：少一組 = 拿掉最後的左、右兩列
+        const tail = work[work.length - 1].side === 'R' && work[work.length - 2]?.side === 'L' ? 2 : 1;
+        const drop = new Set(work.slice(-tail).map((x) => x.id));
+        return { ...it, sets: it.sets.filter((s) => !drop.has(s.id)) };
       });
     }
     setReady(null);
@@ -448,10 +455,20 @@ export function ActiveWorkout() {
   const prevFor = (it, idx) => {
     const all = prevMap[it.exerciseId]?.record?.sets;
     if (!all?.length) return null;
-    const g = setGroup(it.sets[idx] || {});
-    const k = it.sets.slice(0, idx).filter((x) => setGroup(x) === g).length;
-    const p = all.filter((x) => setGroup(x) === g);
+    const cur = it.sets[idx] || {};
+    const g = setGroup(cur);
+    const before = it.sets.slice(0, idx).filter((x) => setGroup(x) === g);
+    let p = all.filter((x) => setGroup(x) === g);
     if (!p.length) return g === 'n' ? all.filter((x) => !x.isWarmup).pop() || null : null;
+    // 分左右：左邊對上次的左邊、右邊對上次的右邊；上次沒分左右，就對同一組號
+    if (cur.side) {
+      const ps = p.filter((x) => x.side === cur.side);
+      if (ps.length) { const k = before.filter((x) => x.side === cur.side).length; return ps[k] || ps[ps.length - 1]; }
+      const k = before.filter((x) => x.side !== 'R').length - (cur.side === 'R' ? 1 : 0);
+      return p[Math.max(0, k)] || p[p.length - 1];
+    }
+    if (p.some((x) => x.side)) p = p.filter((x) => x.side !== 'R'); // 上次有分左右、這次沒分：每組對上次的左邊
+    const k = before.length;
     return p[k] || p[p.length - 1];
   };
   const [setMenu, setSetMenu] = useState(null); // { key, setId }
@@ -506,13 +523,18 @@ export function ActiveWorkout() {
     return m;
   }, [active.items]);
   // 做完一組後：超級組裡還有別的動作沒跟上，就先不休息，提示接著做哪個
-  const afterSet = (it) => {
+  const afterSet = (it, s) => {
+    // 分左右：做完一邊、同一組的另一邊還沒做，就直接換邊，不休息
+    const i = it.sets.findIndex((x) => x.id === s?.id);
+    const mate = s?.side === 'L' && it.sets[i + 1]?.side === 'R' ? it.sets[i + 1] : s?.side === 'R' && it.sets[i - 1]?.side === 'L' ? it.sets[i - 1] : null;
+    if (mate && !mate.completed) return notify(`換${SIDE_LABEL[mate.side]}邊`);
     const grp = groupOf(it.key);
     if (grp.length < 2) return startRest(it.restSeconds);
-    const n = it.sets.filter((x) => x.completed).length + 1;
+    const sets = it.sets.map((x) => (x.id === s?.id ? { ...x, completed: true } : x));
+    const n = doneUnits(sets);
     const gi = grp.findIndex((x) => x.key === it.key);
     const nxt = [...grp.slice(gi + 1), ...grp.slice(0, gi)]
-      .find((y) => y.sets.filter((x) => x.completed).length < n && y.sets.some((x) => !x.completed));
+      .find((y) => doneUnits(y.sets) < n && y.sets.some((x) => !x.completed));
     if (nxt) notify(`超級組：接著做「${exMap[nxt.exerciseId]?.name || '下一個動作'}」`);
     else startRest(grp[grp.length - 1].restSeconds);
   };
@@ -546,7 +568,7 @@ export function ActiveWorkout() {
       }
     }
     updSet(it.key, s.id, p);
-    if (!active.backfill) afterSet(it);
+    if (!active.backfill) afterSet(it, s);
     if (settings.askRpe && !s.isWarmup && !s.kind && ex?.trackingType !== 'time') setRpeAsk(s.id);
   };
 
@@ -810,7 +832,7 @@ export function ActiveWorkout() {
                 })}
               </div>
               <div className={cx('grid gap-2 p-3 pt-2', canWarm ? 'grid-cols-3' : 'grid-cols-2')}>
-                <button className="btn btn-ghost h-11 text-[14px] px-2" onClick={() => updItem(it.key, (x) => ({ ...x, sets: [...x.sets, newSet()] }))}><Plus size={16} /> 加一組</button>
+                <button className="btn btn-ghost h-11 text-[14px] px-2" onClick={() => updItem(it.key, (x) => ({ ...x, sets: [...x.sets, ...setRow(splitSides(exMap[x.exerciseId]))] }))}><Plus size={16} /> 加一組</button>
                 {isTime ? (
                   <button className="btn btn-ghost h-11 text-[14px]" disabled={!!timer || allDone} onClick={() => {
                     const idx = it.sets.findIndex((s) => !s.completed); if (idx >= 0) startTimer(it, it.sets[idx], idx, 'up');
@@ -874,7 +896,7 @@ export function ActiveWorkout() {
       {timeOpen && <TimeSheet active={active} onClose={() => setTimeOpen(false)} onSave={(startedAt, durationSeconds) => update((a) => ({ ...a, startedAt, backfill: { ...a.backfill, durationSeconds } }))} />}
 
       <ExercisePicker open={picking} onClose={() => setPicking(false)}
-        onPick={(ids) => update((a) => ({ ...a, items: [...a.items, ...ids.map((id) => makeItem(id, 3, settings.defaultRest))] }))} />
+        onPick={(ids) => update((a) => ({ ...a, items: [...a.items, ...ids.map((id) => makeItem(id, 3, settings.defaultRest, null, '', splitSides(exMap[id])))] }))} />
 
       {(() => {
         const it = setMenu && active.items.find((x) => x.key === setMenu.key);
