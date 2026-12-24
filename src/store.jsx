@@ -113,13 +113,14 @@ const R = (id, name, list) => ({
 });
 export const SEED_ROUTINES = [
   // v15（使用者要求）：二頭彎舉移到多關節動作之後；Day A 加腿後勾；引體向上目標 8~15 下
+  // v20（使用者要求）：槓鈴二頭彎舉目標 8~12 下
   R('rt_gym_day_a', '週一｜健身房 Day A', [
     ['barbell_squat', 4, 90, { target: '6~8 下' }],
     ['bulgarian_split_squat', 3, 60, { target: '每邊 8~12 下' }],
     ['seated_leg_curl', 3, 60, { target: '10~12 下' }],
     ['seated_cable_row', 3, 90, { target: '10~12 下' }],
     ['single_arm_db_bench', 3, 60, { target: '每邊 8~12 下' }],
-    ['barbell_curl', 3, 60],
+    ['barbell_curl', 3, 60, { target: '8~12 下' }],
     ['standing_calf_raise', 3, 60, { target: '15 下 · 可改徒手/啞鈴' }],
   ]),
   R('rt_gym_day_b', '週四｜健身房 Day B', [
@@ -128,7 +129,7 @@ export const SEED_ROUTINES = [
     ['seated_sa_db_ohp', 3, 60, { target: '每邊 8~12 下' }],
     ['db_romanian_deadlift', 3, 90, { target: '10 下' }],
     ['cable_face_pull', 3, 60, { target: '15 下' }],
-    ['barbell_curl', 3, 60],
+    ['barbell_curl', 3, 60, { target: '8~12 下' }],
     ['cable_woodchop', 3, 45, { target: '每邊 12~15 下' }],
   ]),
   // v17（使用者要求）：沒辦法去健身房時，在家用啞鈴練到 Day A / Day B 一樣的肌群
@@ -265,7 +266,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 19;
+const DATA_VERSION = 20;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -284,6 +285,10 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v20（使用者要求）：槓鈴二頭彎舉最高 12 下，課表裡沒填目標的補上 8~12 下（做滿 12 下才建議加 2.5 kg）；已經填了目標的不動
+function upgradeV20(n) {
+  return { ...n, routines: n.routines.map((r) => ({ ...r, exercises: r.exercises.map((x) => (x.exerciseId === 'barbell_curl' && !x.targetReps?.trim() ? { ...x, targetReps: '8~12 下' } : x)) })) };
+}
 // v19（使用者要求）：單側的手臂動作預設每組分左、右記錄；使用者自己設過、或已經取消單側的不動
 function upgradeV19(n) {
   return { ...n, exercises: n.exercises.map((e) => (e.builtin && SPLIT_IDS.includes(e.id) && e.unilateral && e.splitSides === undefined ? { ...e, splitSides: true } : e)) };
@@ -454,6 +459,7 @@ export function migrate(d) {
   if (v < 15) res = upgradeV15(res);
   if (v < 17) res = upgradeV17(res);
   if (v < 19) res = upgradeV19(res);
+  if (v < 20) res = upgradeV20(res);
   return res;
 }
 
