@@ -105,7 +105,7 @@ export const SEED_EXERCISES = [
   { ...E('ball_rear_r', '按摩球放鬆肩膀後側（右邊）', '伸展', 'time', '後肩'), note: '側身靠牆，球放在肩胛骨外側的肉上（骨頭橫槓下面那塊）或肩膀後面，慢慢滾，找到痠的點停 10～15 秒。' },
   { ...E('cross_body_stretch_r', '抱臂肩後伸展（右手）', '伸展', 'time', '後肩'), note: '右手橫過胸前，左手扣住右手肘往身體拉；右肩往下沉不要聳肩，要拉在肩膀後面，不是前面夾痛。' },
   { ...E('overhead_triceps_stretch_l', '過頭三頭伸展（左手）', '伸展', 'time', '三頭肌'), note: '左手肘舉到頭旁邊、手往背後放，右手輕推左手肘往後；肋骨收好、不要拱腰。' },
-  { ...E('towel_behind_back_r', '毛巾背後伸展（左上右下）', '伸展', 'time', '後肩'), note: '左手在上抓毛巾，右手在下抓住另一端，左手慢慢往上帶，右手跟著往上，到緊就停、正常呼吸。右肩前面刺痛就放鬆一點，不要硬扯。' },
+  { ...E('towel_behind_back_r', '彈力帶背後伸展（左上右下）', '伸展', 'time', '後肩'), note: '用最輕的彈力帶，對折後左手在上、右手在下抓短一點。左手慢慢往上帶，右手跟著往上，到緊就停住、正常呼吸；結束時左手先慢慢放低再鬆手，不要讓它彈回去。右肩前面刺痛就放鬆。沒有彈力帶可以用毛巾。' },
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註, ss: 和下一個動作組成超級組 }]
@@ -284,7 +284,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 21;
+const DATA_VERSION = 22;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -303,6 +303,15 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v22（使用者要求）：毛巾背後伸展改成彈力帶版；名稱或備註自己改過的不動
+function upgradeV22(n) {
+  const seed = SEED_EXERCISES.find((e) => e.id === 'towel_behind_back_r');
+  return { ...n, exercises: n.exercises.map((e) => (e.id !== seed.id ? e : {
+    ...e,
+    ...(e.name === '毛巾背後伸展（左上右下）' ? { name: seed.name } : {}),
+    ...(!e.note || e.note.startsWith('左手在上抓毛巾，右手在下抓住另一端') ? { note: seed.note } : {}),
+  })) };
+}
 // v20（使用者要求）：槓鈴二頭彎舉最高 12 下，課表裡沒填目標的補上 8~12 下（做滿 12 下才建議加 2.5 kg）；已經填了目標的不動
 function upgradeV20(n) {
   return { ...n, routines: n.routines.map((r) => ({ ...r, exercises: r.exercises.map((x) => (x.exerciseId === 'barbell_curl' && !x.targetReps?.trim() ? { ...x, targetReps: '8~12 下' } : x)) })) };
@@ -478,6 +487,7 @@ export function migrate(d) {
   if (v < 17) res = upgradeV17(res);
   if (v < 19) res = upgradeV19(res);
   if (v < 20) res = upgradeV20(res);
+  if (v < 22) res = upgradeV22(res);
   return res;
 }
 
