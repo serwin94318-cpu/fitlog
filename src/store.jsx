@@ -106,6 +106,11 @@ export const SEED_EXERCISES = [
   { ...E('cross_body_stretch_r', '抱臂肩後伸展（右手）', '伸展', 'time', '後肩'), note: '右手橫過胸前，左手扣住右手肘往身體拉；右肩往下沉不要聳肩，要拉在肩膀後面，不是前面夾痛。' },
   { ...E('overhead_triceps_stretch_l', '過頭三頭伸展（左手）', '伸展', 'time', '三頭肌'), note: '左手肘舉到頭旁邊、手往背後放，右手輕推左手肘往後；肋骨收好、不要拱腰。' },
   { ...E('towel_behind_back_r', '彈力帶背後伸展（左上右下）', '伸展', 'time', '後肩'), note: '用最輕的彈力帶，對折後左手在上、右手在下抓短一點。左手慢慢往上帶，右手跟著往上，到緊就停住、正常呼吸；結束時左手先慢慢放低再鬆手，不要讓它彈回去。右肩前面刺痛就放鬆。沒有彈力帶可以用毛巾。' },
+  // v23（使用者要求）：右肩後側緊，只用床就能做的版本
+  { ...E('bed_chest_open', '平躺張手開胸', '伸展', 'time', '胸部'), note: '平躺屈膝，兩手往旁邊打開、手肘彎 90 度、手背朝床，讓手臂的重量自己往下沉；慢慢吐氣，腰不要拱起來。手背碰不到床沒關係，下面墊枕頭。' },
+  { ...E('bed_ir_r', '平躺內旋放鬆（右手）', '伸展', 'time', '後肩'), note: '平躺，右上臂平放床上、離身體約 45 度，手肘彎 90 度、手指朝天花板。右手掌往腳的方向慢慢倒下去，左手可以輕輕幫忙壓；右肩要貼著床不要翹起來。肩膀前面會夾痛就少壓一點。' },
+  { ...E('thread_needle_r', '穿針式（右手穿過去）', '伸展', 'time', '後肩'), note: '四足跪姿，右手從左手下面穿過去，右肩和頭側輕輕放到床上，屁股留在膝蓋上方，感覺右肩後面和上背拉開。' },
+  { ...E('bed_hand_back_r', '側躺摸背（右手）', '伸展', 'time', '後肩'), note: '躺左側、右手在上面，右手背貼著後腰，沿著脊椎慢慢往上滑，到緊就停住呼吸，再往上一點點。用右手自己的力氣，不要硬扯。' },
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註, ss: 和下一個動作組成超級組 }]
@@ -215,15 +220,14 @@ export const SEED_ROUTINES = [
     ['sa_db_overhead_triceps_ext', 3, 60, { target: '每邊 12 下' }],
     ['db_external_rotation', 2, 45, { target: '每邊 15 下' }],
   ]),
-  // v21（使用者要求）：左上右下摸不到，專做緊的方向；全部計時，可以用自動循環
-  R('rt_shoulder_reach', '肩膀放鬆：左上右下摸背', [
-    ['ball_pec_r', 1, 10, { duration: 45, target: '找痠的點停住' }],
-    ['doorway_pec_stretch', 2, 10, { duration: 30, target: '30 秒' }],
-    ['ball_rear_r', 1, 10, { duration: 60, target: '找痠的點停 10~15 秒' }],
-    ['cross_body_stretch_r', 4, 10, { duration: 30, target: '30 秒 · 拉在肩膀後面' }],
-    ['overhead_triceps_stretch_l', 2, 10, { duration: 30, target: '30 秒' }],
+  // v23（使用者要求）：取代 v21 的「肩膀放鬆：左上右下摸背」，全部在床上做、不用器材；全部計時，可以用自動循環
+  R('rt_shoulder_bed', '床上肩膀放鬆（右肩）', [
+    ['bed_chest_open', 1, 10, { duration: 60, target: '60 秒' }],
+    ['cross_body_stretch_r', 3, 10, { duration: 30, target: '30 秒 · 平躺做，右肩胛骨壓在床上' }],
+    ['bed_ir_r', 2, 10, { duration: 30, target: '30 秒 · 右肩貼床' }],
+    ['thread_needle_r', 1, 10, { duration: 45, target: '45 秒' }],
     ['open_book', 2, 10, { duration: 45, target: '左右各 45 秒' }],
-    ['towel_behind_back_r', 3, 15, { duration: 30, target: '30 秒 · 到緊就停，不要硬扯' }],
+    ['bed_hand_back_r', 2, 10, { duration: 30, target: '30 秒 · 到緊就停' }],
   ]),
   R('rt_post_badminton_stretch', '打完球恢復伸展', [
     ['calf_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
@@ -239,7 +243,8 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
-  21: { exercises: ['ball_pec_r', 'doorway_pec_stretch', 'ball_rear_r', 'cross_body_stretch_r', 'overhead_triceps_stretch_l', 'towel_behind_back_r', 'open_book'], routines: ['rt_shoulder_reach'] },
+  23: { exercises: ['bed_chest_open', 'cross_body_stretch_r', 'bed_ir_r', 'thread_needle_r', 'open_book', 'bed_hand_back_r'], routines: ['rt_shoulder_bed'] },
+  21: { exercises: ['ball_pec_r', 'doorway_pec_stretch', 'ball_rear_r', 'cross_body_stretch_r', 'overhead_triceps_stretch_l', 'towel_behind_back_r', 'open_book'], routines: [] },
   18: { exercises: ['push_up', 'bw_squat', 'mountain_climber', 'jumping_jack_reps', 'high_knees', 'plank'], routines: ['rt_morning_ladder'] },
   17: { exercises: ['slider_leg_curl', 'sa_db_row', 'db_biceps_curl', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_reverse_fly', 'db_woodchop', 'db_goblet_squat', 'bulgarian_split_squat', 'db_floor_press', 'db_bent_over_row', 'seated_sa_db_ohp', 'db_romanian_deadlift', 'db_hammer_curl'], routines: ['rt_home_day_a', 'rt_home_day_b'] },
   16: { exercises: ['db_forearm_rotation', 'db_wrist_curl', 'db_reverse_wrist_curl', 'db_hammer_curl', 'sa_db_overhead_triceps_ext', 'db_external_rotation'], routines: ['rt_badminton_arm_forearm'] },
@@ -284,7 +289,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 22;
+const DATA_VERSION = 23;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -303,6 +308,16 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v23（使用者要求）：床上版取代 v21 的肩膀課表，放在同一個位置；舊課表自己改過的就留著
+const V21_REACH = 'ball_pec_r:1,doorway_pec_stretch:2,ball_rear_r:1,cross_body_stretch_r:4,overhead_triceps_stretch_l:2,open_book:2,towel_behind_back_r:3';
+function upgradeV23(n) {
+  const at = n.routines.findIndex((r) => r.id === 'rt_shoulder_reach');
+  const bed = n.routines.find((r) => r.id === 'rt_shoulder_bed');
+  if (at < 0 || !bed) return n;
+  const old = n.routines[at];
+  const same = old.name === '肩膀放鬆：左上右下摸背' && old.exercises.map((x) => `${x.exerciseId}:${x.defaultSets}`).join(',') === V21_REACH;
+  return { ...n, routines: n.routines.filter((r) => r !== bed).flatMap((r) => (r !== old ? [r] : same ? [bed] : [r, bed])) };
+}
 // v22（使用者要求）：毛巾背後伸展改成彈力帶版；名稱或備註自己改過的不動
 function upgradeV22(n) {
   const seed = SEED_EXERCISES.find((e) => e.id === 'towel_behind_back_r');
@@ -488,6 +503,7 @@ export function migrate(d) {
   if (v < 19) res = upgradeV19(res);
   if (v < 20) res = upgradeV20(res);
   if (v < 22) res = upgradeV22(res);
+  if (v < 23) res = upgradeV23(res);
   return res;
 }
 
