@@ -76,7 +76,12 @@ export const cue30At = (mode, secs, remain) => {
 
 // ---------- 語音內容 ----------
 const named = (x) => x && x.name && x.name !== '動作';
-const spoken = (n) => n.replace(/\s*[（(][^）)]*[）)]/g, '').trim() || n;
+// 括號內容不唸，但標左右邊的要唸（「（右手）」「（左/單邊）」），不然兩邊聽起來一樣
+const spoken = (n) => n.replace(/\s*[（(]([^）)]*)[）)]/g, (_, t) => {
+  if (!/^(左|右)/.test(t) || /^左右/.test(t)) return '';
+  const side = t.split('/')[0];
+  return `，${side.length === 1 ? `${side}邊` : side}`;
+}).trim() || n;
 const secText = (s) => (s >= 60 && s % 60 === 0 ? `${s / 60} 分鐘` : s > 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`);
 export function voiceLine(ints, i) {
   const x = ints[i];

@@ -9,7 +9,7 @@
 - 改完原始碼一定要重新執行 `node build.js`，並把 `src/` 與 `docs/` 一起 commit、push 到 `main`，網站才會更新。
 
 ## 程式結構（src/）
-- `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 20 版）、所有存取資料的 action
+- `store.jsx`：預設動作與課表、資料版本與 migrate()（目前第 21 版）、所有存取資料的 action
 - `lib.js`：工具函式，包含加重建議 suggestNext、自動熱身 warmupSets、單側訓練量 setVolume（單側動作可開 exercise.splitSides：每組是左、右兩列 set.side，訓練畫面做完一邊直接換邊、上次左對左右對右）、輔助動作（exercise.assisted，例如輔助引體向上機：重量越小越強，建議減輔助、PR 看最少輔助、不算訓練容量）、器材 EQUIPMENT（徒手、彈力帶不能加公斤：isNoLoad，進步改加次數、不產生熱身組）、組別 SET_KINDS（熱身 isWarmup、遞減/力竭 kind）、每週目標 weekGoalStats
 - `backup.js`：備份匯出、備份提醒、持久保存、iCloud 備份（runICloudBackup，透過捷徑）
 - `sport.jsx`：記錄羽球（log.mode = 'sport'）與訓練負荷卡片；負荷計算在 lib.js 的 logLoad / loadStats

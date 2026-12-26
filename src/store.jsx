@@ -99,6 +99,13 @@ export const SEED_EXERCISES = [
   { ...E('mountain_climber', '登山跑', '徒手', 'weight_reps', '核心'), equipment: 'bodyweight', note: '手在肩膀正下方，臀部不要翹高，左右腳輪流往胸口帶；左右各算一下。' },
   { ...E('jumping_jack_reps', '開合跳（算次數）', '有氧', 'weight_reps', '全身燃脂'), equipment: 'bodyweight', note: '用前腳掌輕跳落地；樓下有鄰居可以改成不跳的「踏步開合」。' },
   { ...E('high_knees', '原地高抬腿', '有氧', 'weight_reps', '全身燃脂'), equipment: 'bodyweight', note: '膝蓋抬到腰的高度，手臂跟著擺；左右各算一下。' },
+  // v21（使用者要求，參考影片）：左上右下摸不到背後的手，放鬆前胸、肩後，再練伸手的方向；括號裡的左右會由語音唸出來
+  { ...E('ball_pec_r', '按摩球放鬆前胸（右邊）', '伸展', 'time', '胸部'), note: '球放在鎖骨下方、靠近肩膀的肉上，用手或靠牆壓住，找到痠的點停住，手臂慢慢往外張開再收回。不要壓骨頭；手麻就換位置。' },
+  { ...E('doorway_pec_stretch', '門框擴胸伸展', '伸展', 'time', '胸部'), note: '兩手扶門框、手肘約與肩同高，身體慢慢往前，前胸有拉開的感覺就停住，不要拱腰、不要聳肩。' },
+  { ...E('ball_rear_r', '按摩球放鬆肩膀後側（右邊）', '伸展', 'time', '後肩'), note: '側身靠牆，球放在肩胛骨外側的肉上（骨頭橫槓下面那塊）或肩膀後面，慢慢滾，找到痠的點停 10～15 秒。' },
+  { ...E('cross_body_stretch_r', '抱臂肩後伸展（右手）', '伸展', 'time', '後肩'), note: '右手橫過胸前，左手扣住右手肘往身體拉；右肩往下沉不要聳肩，要拉在肩膀後面，不是前面夾痛。' },
+  { ...E('overhead_triceps_stretch_l', '過頭三頭伸展（左手）', '伸展', 'time', '三頭肌'), note: '左手肘舉到頭旁邊、手往背後放，右手輕推左手肘往後；肋骨收好、不要拱腰。' },
+  { ...E('towel_behind_back_r', '毛巾背後伸展（左上右下）', '伸展', 'time', '後肩'), note: '左手在上抓毛巾，右手在下抓住另一端，左手慢慢往上帶，右手跟著往上，到緊就停、正常呼吸。右肩前面刺痛就放鬆一點，不要硬扯。' },
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註, ss: 和下一個動作組成超級組 }]
@@ -208,6 +215,16 @@ export const SEED_ROUTINES = [
     ['sa_db_overhead_triceps_ext', 3, 60, { target: '每邊 12 下' }],
     ['db_external_rotation', 2, 45, { target: '每邊 15 下' }],
   ]),
+  // v21（使用者要求）：左上右下摸不到，專做緊的方向；全部計時，可以用自動循環
+  R('rt_shoulder_reach', '肩膀放鬆：左上右下摸背', [
+    ['ball_pec_r', 1, 10, { duration: 45, target: '找痠的點停住' }],
+    ['doorway_pec_stretch', 2, 10, { duration: 30, target: '30 秒' }],
+    ['ball_rear_r', 1, 10, { duration: 60, target: '找痠的點停 10~15 秒' }],
+    ['cross_body_stretch_r', 4, 10, { duration: 30, target: '30 秒 · 拉在肩膀後面' }],
+    ['overhead_triceps_stretch_l', 2, 10, { duration: 30, target: '30 秒' }],
+    ['open_book', 2, 10, { duration: 45, target: '左右各 45 秒' }],
+    ['towel_behind_back_r', 3, 15, { duration: 30, target: '30 秒 · 到緊就停，不要硬扯' }],
+  ]),
   R('rt_post_badminton_stretch', '打完球恢復伸展', [
     ['calf_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
     ['hamstring_stretch', 2, 10, { duration: 45, target: '左右各 45 秒' }],
@@ -222,6 +239,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  21: { exercises: ['ball_pec_r', 'doorway_pec_stretch', 'ball_rear_r', 'cross_body_stretch_r', 'overhead_triceps_stretch_l', 'towel_behind_back_r', 'open_book'], routines: ['rt_shoulder_reach'] },
   18: { exercises: ['push_up', 'bw_squat', 'mountain_climber', 'jumping_jack_reps', 'high_knees', 'plank'], routines: ['rt_morning_ladder'] },
   17: { exercises: ['slider_leg_curl', 'sa_db_row', 'db_biceps_curl', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_reverse_fly', 'db_woodchop', 'db_goblet_squat', 'bulgarian_split_squat', 'db_floor_press', 'db_bent_over_row', 'seated_sa_db_ohp', 'db_romanian_deadlift', 'db_hammer_curl'], routines: ['rt_home_day_a', 'rt_home_day_b'] },
   16: { exercises: ['db_forearm_rotation', 'db_wrist_curl', 'db_reverse_wrist_curl', 'db_hammer_curl', 'sa_db_overhead_triceps_ext', 'db_external_rotation'], routines: ['rt_badminton_arm_forearm'] },
@@ -266,7 +284,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 20;
+const DATA_VERSION = 21;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
