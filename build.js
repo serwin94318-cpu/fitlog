@@ -1,7 +1,8 @@
 const fs = require('fs'), { execSync } = require('child_process');
 // 開發模式（npm run dev）只輸出 dist/site，不動 docs/ 與根目錄的 index.html，也不啟用離線快取
 const DEV = process.env.FITLOG_DEV === '1';
-require('esbuild').buildSync({ entryPoints: ['src/main.jsx'], bundle: true, minify: true, outfile: 'dist/app.js', define: { 'process.env.NODE_ENV': '"production"' }, target: 'es2019', jsx: 'automatic', legalComments: 'none' });
+const BUILD = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16).replace(/-/g, '/'); // 版本 = 建置時間（台灣）
+require('esbuild').buildSync({ entryPoints: ['src/main.jsx'], bundle: true, minify: true, outfile: 'dist/app.js', define: { __BUILD__: JSON.stringify(BUILD), 'process.env.NODE_ENV': '"production"' }, target: 'es2019', jsx: 'automatic', legalComments: 'none' });
 execSync('npx tailwindcss -i src/app.css -o dist/app.css --minify', { stdio: 'inherit' });
 const js = fs.readFileSync('dist/app.js', 'utf8').replace(/<\/script/gi, '<\\/script');
 const css = fs.readFileSync('dist/app.css', 'utf8');
@@ -14,6 +15,7 @@ for (const f of fs.readdirSync('public')) fs.copyFileSync('public/' + f, 'dist/s
 fs.writeFileSync('dist/site/sw.js', DEV
   ? "self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', () => self.registration.unregister());"
   : fs.readFileSync('sw.template.js', 'utf8').replace('__BUILD__', Date.now().toString(36)));
+fs.writeFileSync('dist/site/version.json', JSON.stringify({ build: BUILD })); // App 用來檢查有沒有新版
 fs.writeFileSync('dist/site/.nojekyll', '');
 // GitHub Pages 從 main 分支的 /docs 資料夾發佈
 if (!DEV) {

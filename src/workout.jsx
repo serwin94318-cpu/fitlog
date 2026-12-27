@@ -3,6 +3,7 @@ import {
   Play, Plus, Pencil, Trash2, ChevronUp, ChevronDown, X, Check, Timer, Clock, Flame, Zap,
   SkipForward, MoreHorizontal, Repeat, Trophy, CalendarPlus, Square, Watch, Dumbbell, ListPlus, CalendarCheck,
   TrendingUp, Link2, Download, Wand2, StickyNote,
+  PlayCircle,
 } from 'lucide-react';
 import { backupJson, downloadBackup, backupAge, needsBackupReminder, snoozeUntil } from './backup.js';
 import { AiSheet, AiButton } from './ai.jsx';
@@ -18,7 +19,7 @@ import {
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
-import { VideoLink } from './video.jsx';
+import { VideoLink, RoutineVideos } from './video.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 import { MatchSheet, MatchCard } from './matches.jsx';
 
@@ -103,6 +104,7 @@ export function WorkoutTab() {
   const { confirm, notify } = useDialog();
   const [edit, setEdit] = useState(null); // null | 'new' | routine
   const [menu, setMenu] = useState(null);
+  const [vids, setVids] = useState(null); // 看動作影片的課表
   const [bfOpen, setBfOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const now = useNow(!!active, 1000);
@@ -278,6 +280,9 @@ export function WorkoutTab() {
               <div className="text-[14px] text-neutral-300 mt-2 line-clamp-2 leading-relaxed">
                 {r.exercises.map((x) => exName(x.exerciseId)).filter(Boolean).join('、') || '尚未加入動作'}
               </div>
+              {r.exercises.length > 0 && (
+                <button className="routine-videos mt-2 h-10 px-3 -ml-1 rounded-xl text-blue text-[15px] font-medium inline-flex items-center gap-1.5 active:bg-card2" onClick={() => setVids(r)}><PlayCircle size={18} /> 看動作影片</button>
+              )}
               {isTimedRoutine(r, exMap) ? (
                 <div className="grid grid-cols-2 gap-2 mt-3">
                   <button className="btn btn-primary h-12" onClick={() => autoPlay(r)}><Repeat size={18} /> 自動循環</button>
@@ -293,6 +298,7 @@ export function WorkoutTab() {
         <button className="w-full rounded-2xl border border-dashed border-line2 h-14 text-muted flex items-center justify-center gap-2" onClick={() => setEdit('new')}><Plus size={18} /> 新增課表模板</button>
       </div>
 
+      <RoutineVideos routine={vids} exercises={store.exercises} onClose={() => setVids(null)} />
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.name} full={false}>
         <div className="space-y-2 pb-2">
           <button className="btn btn-ghost w-full justify-start" onClick={() => { setEdit(menu); setMenu(null); }}><Pencil size={18} /> 編輯課表</button>
@@ -733,7 +739,7 @@ export function ActiveWorkout() {
                     {ex.assisted && <span className="shrink-0 text-[11px] px-1.5 h-5 inline-flex items-center rounded bg-amber-400/10 text-amber-300">輔助重量</span>}
                     {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
                   </div>
-                  {!active.edit && <VideoLink ex={ex} className="float-right ml-2 mt-1 border border-line text-neutral-200 active:bg-line" />}
+                  {!active.edit && <VideoLink ex={ex} thumb className="float-right ml-2 mt-1" />}
                   {it.sets.some((s) => !s.isWarmup) && (
                     <div className="text-[13px] text-accent mt-0.5 truncate">目標 {countSets(it.sets.filter((s) => !s.isWarmup))} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
                   )}

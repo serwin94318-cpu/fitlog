@@ -1,7 +1,9 @@
-// 動作示範影片：每個動作都能開 YouTube 搜尋（關鍵字依動作挑過），也可以存自己的影片連結（exercise.video）
-import React from 'react';
-import { PlayCircle } from 'lucide-react';
-import { cx } from './ui.jsx';
+// 動作示範影片：videos.js 是每個動作挑好的 YouTube 影片，在 App 裡直接播；沒有的開 YouTube 搜尋；也可以存自己的影片連結（exercise.video）
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { PlayCircle, X } from 'lucide-react';
+import { VIDEOS } from './videos.js';
+import { cx, Sheet } from './ui.jsx';
 
 // 預設動作的搜尋關鍵字；常見動作用中文，冷門的用英文比較搜得到對的影片
 const QUERY = {
@@ -42,27 +44,118 @@ export function parseVideo(text) {
   try { const u = new URL(/^https?:/i.test(m[0]) ? m[0] : `https://${m[0]}`); return u.href; } catch { return null; }
 }
 const safe = (v) => (v && /^https?:\/\//i.test(v) ? v : null);
-export const videoUrl = (ex) => safe(ex?.video) || searchUrl(ex);
+// 從 YouTube 網址取出影片編號（一般網址、youtu.be、Shorts、embed）
+export const youtubeId = (url) => (url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/)?.[1] || null;
+// YouTube 內嵌要從 https 網站開才會播；Claude 的預覽、直接開檔案時改用外開
+const canEmbed = () => { try { return /^https?:$/.test(location.protocol) && window.top === window; } catch { return false; } };
 
-export function VideoLink({ ex, onOpen, className }) {
-  const url = videoUrl(ex);
-  if (!url) return null;
+// 這個動作要放哪支影片：自己貼的優先，再來是挑好的
+export function videoOf(ex) {
+  if (!ex) return null;
+  const own = safe(ex.video), search = searchUrl(ex);
+  const id = own ? youtubeId(own) : VIDEOS[ex.id] || null;
+  const url = own || (id ? `https://www.youtube.com/watch?v=${id}` : search);
+  return url ? { id, url, search, own: !!own } : null;
+}
+
+const Frame = ({ id, title }) => (
+  <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black">
+    <iframe className="absolute inset-0 w-full h-full" title={title} src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`}
+      referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+  </div>
+);
+const Out = ({ v }) => (
+  <div className="flex items-center justify-between gap-3 mt-2 text-[13px] text-muted">
+    <a className="underline underline-offset-2 py-1" href={v.url} target="_blank" rel="noopener noreferrer">播不出來？在 YouTube 開</a>
+    {v.search && <a className="underline underline-offset-2 py-1" href={v.search} target="_blank" rel="noopener noreferrer">找其他影片</a>}
+  </div>
+);
+const Thumb = ({ id, className, icon }) => (
+  <span className={cx('relative block overflow-hidden bg-card2', className)}>
+    <img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+    <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-white"><PlayCircle size={icon} /></span>
+  </span>
+);
+
+// 訓練中、循環計時用的「看示範」：有影片就在 App 裡跳出播放，沒有才外開
+export function VideoLink({ ex, onOpen, className, thumb }) {
+  const [open, setOpen] = useState(false);
+  const v = videoOf(ex);
+  if (!v) return null;
+  const embed = v.id && canEmbed();
+  const body = thumb && v.id ? <Thumb id={v.id} icon={24} className="w-[88px] h-[50px] rounded-lg" /> : <><PlayCircle size={15} /> 看示範</>;
+  const p = {
+    'aria-label': `看示範：${ex.name}`,
+    className: cx('video-link shrink-0', thumb && v.id ? 'block' : 'inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[13px] font-medium', !(thumb && v.id) && 'border border-line active:bg-line', className),
+  };
+  if (!embed) return <a {...p} href={v.url} target="_blank" rel="noopener noreferrer" onClick={onOpen}>{body}</a>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" onClick={onOpen} aria-label={`看示範：${ex.name}`}
-      className={cx('video-link inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[13px] font-medium shrink-0', className || 'border border-line text-neutral-200 active:bg-line')}>
-      <PlayCircle size={15} /> 看示範
-    </a>
+    <>
+      <button type="button" {...p} onClick={() => { onOpen?.(); setOpen(true); }}>{body}</button>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[55] flex items-center justify-center p-4 text-white" role="dialog" aria-label={`示範影片：${ex.name}`}>
+          <div className="absolute inset-0 bg-black/85" onClick={() => setOpen(false)} />
+          <div className="relative w-full max-w-xl">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="flex-1 min-w-0 truncate text-[17px] font-semibold">{ex.name}</div>
+              <button className="icon-btn" onClick={() => setOpen(false)} aria-label="關閉影片"><X size={24} /></button>
+            </div>
+            <Frame id={v.id} title={ex.name} />
+            {ex.note && <p className="mt-3 text-[14px] leading-relaxed text-amber-200">{ex.note}</p>}
+            <Out v={v} />
+          </div>
+        </div>, document.body)}
+    </>
   );
 }
 
-// 動作詳細頁：自己的影片與 YouTube 搜尋
+// 動作詳細頁：大縮圖，按下去直接在原地播放
 export function VideoButtons({ ex }) {
-  const own = safe(ex.video), s = searchUrl(ex);
-  if (!own && !s) return null;
+  const [play, setPlay] = useState(false);
+  const v = videoOf(ex);
+  if (!v) return null;
+  if (!v.id) {
+    return (
+      <div className={cx('mt-3 grid gap-2', v.own && 'grid-cols-2')}>
+        {v.own && <a id="video-own" className="btn btn-primary h-11" href={v.url} target="_blank" rel="noopener noreferrer"><PlayCircle size={18} /> 我存的影片</a>}
+        {v.search && <a id="video-search" className="btn btn-ghost h-11" href={v.search} target="_blank" rel="noopener noreferrer"><PlayCircle size={18} /> 找教學影片</a>}
+      </div>
+    );
+  }
+  const big = <Thumb id={v.id} icon={56} className="w-full aspect-video rounded-xl" />;
   return (
-    <div className={cx('mt-3 grid gap-2', own && s && 'grid-cols-2')}>
-      {own && <a id="video-own" className="btn btn-primary h-11" href={own} target="_blank" rel="noopener noreferrer"><PlayCircle size={18} /> 我存的影片</a>}
-      {s && <a id="video-search" className="btn btn-ghost h-11" href={s} target="_blank" rel="noopener noreferrer"><PlayCircle size={18} /> {own ? 'YouTube 教學' : '看示範（YouTube）'}</a>}
+    <div className="mt-3">
+      {play ? <Frame id={v.id} title={ex.name} />
+        : canEmbed() ? <button id="video-play" type="button" className="block w-full" onClick={() => setPlay(true)} aria-label={`播放示範：${ex.name}`}>{big}</button>
+          : <a id="video-play" className="block" href={v.url} target="_blank" rel="noopener noreferrer" aria-label={`播放示範：${ex.name}`}>{big}</a>}
+      <Out v={v} />
     </div>
+  );
+}
+
+// 動作庫清單的小縮圖（整列點下去進動作頁，所以這裡不是按鈕）
+export function VideoThumb({ ex, fallback }) {
+  const v = videoOf(ex);
+  return v?.id ? <Thumb id={v.id} icon={20} className="w-16 h-10 rounded-lg shrink-0" /> : fallback;
+}
+
+// 首頁課表的「動作影片」：整份課表的示範放在一起，開始前先看
+export function RoutineVideos({ routine, exercises, onClose }) {
+  const list = [...new Set((routine?.exercises || []).map((x) => x.exerciseId))].map((id) => exercises.find((e) => e.id === id)).filter((e) => videoOf(e));
+  return (
+    <Sheet open={!!routine} onClose={onClose} title="動作影片">
+      <div className="text-[13px] text-muted mb-3">{routine?.name} · 點縮圖播放</div>
+      <div className="space-y-2 pb-4">
+        {list.map((e) => (
+          <div key={e.id} className="card flex items-center gap-3 p-3">
+            <VideoLink ex={e} thumb />
+            <div className="flex-1 min-w-0">
+              <div className="font-medium">{e.name}</div>
+              <div className="text-[13px] text-muted truncate">{e.targetMuscle || ''}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Sheet>
   );
 }

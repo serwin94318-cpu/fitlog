@@ -4,6 +4,7 @@ import { Download, Upload, Copy, ClipboardPaste, Trash2, Scale, Smartphone, Bell
 import { useStore, validateBackup, storageOK } from './store.jsx';
 import { Section, Segmented, Stepper, Toggle, Sheet, useDialog, cx } from './ui.jsx';
 import { ChartCard } from './charts.jsx';
+import { BUILD, canUpdate, checkUpdate, reloadApp } from './update.jsx';
 import { ymd, parseYmd, fmtSec, fmtW, num, fromUnit, toUnit, round1, alertDone, unlockAudio } from './lib.js';
 
 export function SettingsTab() {
@@ -271,7 +272,13 @@ export function SettingsTab() {
           if (await confirm({ title: '清除所有資料？', message: '訓練紀錄、自訂動作與課表都會刪除並恢復成預設值。建議先匯出備份。', danger: true, okText: '全部清除' })) { resetAll(); notify('已恢復預設資料'); }
         }}><Trash2 size={18} /> 清除所有資料</button>
       </Section>
-      <div className="text-center text-[12px] text-line2 mt-8">FitLog v1.0 · 第一階段 MVP</div>
+      <div className="text-center text-[13px] text-muted mt-8">
+        <div id="build">FitLog 版本 {BUILD}</div>
+        {canUpdate() && <button id="check-update" className="mt-1 h-10 px-4 text-accent font-medium" onClick={async () => {
+          const u = await checkUpdate();
+          if (u) reloadApp(); else notify(u === false ? '已經是最新版' : '查不到新版，請確認網路', u === false ? 'ok' : 'err');
+        }}>檢查更新</button>}
+      </div>
 
       <Sheet open={!!paste} onClose={() => setPaste(null)} title={paste?.mode === 'export' ? '備份 JSON' : '貼上備份 JSON'}
         action={paste?.mode === 'import' && <button className="btn btn-primary h-10 px-5" onClick={() => restore(paste.text)}>還原</button>}>

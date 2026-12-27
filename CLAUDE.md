@@ -18,7 +18,8 @@
 - `matches.jsx`：比賽行事曆（存在 settings.matches）與首頁比賽卡片；賽前階段判斷在 lib.js 的 matchPhase
 - `musclemap.jsx`：肌群熱力圖；目標肌群文字對應到區塊的規則在 lib.js 的 MUSCLE_MAP / exerciseRegions
 - `hiit.jsx`：HIIT／循環計時（30 秒提示 settings.hiit.cue30、背景音樂 settings.hiit.music = off/beat/own、語音提示 settings.hiit.voice，台詞在 voiceLine；語音函式 speak 在 lib.js）；`music.js`：內建節拍，用 Web Audio 即時合成，動作／休息時強弱不同
-- `video.jsx`：示範影片：每個動作的 YouTube 搜尋關鍵字（QUERY，新增預設動作時要補一筆）與使用者自己貼的連結 exercise.video
+- `video.jsx`：示範影片在 App 內播放；`videos.js` 是每個動作挑好的 YouTube 影片（新增預設動作時兩邊都要補：VIDEOS 與搜尋關鍵字 QUERY），使用者自己貼的連結是 exercise.video
+- `update.jsx`：打開或切回 App 時比對 version.json，有新版就重新載入（訓練中、開著視窗時只提示）；版本 = 建置時間，顯示在設定最下面
 - `ai.jsx`：把紀錄整理成給 AI 分析的文字（buildAiPrompt）與「請 AI 分析」畫面
 - `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
 - `history.jsx`、`exercises.jsx`、`settings.jsx`、`charts.jsx`、`backfill.jsx`、`ui.jsx`

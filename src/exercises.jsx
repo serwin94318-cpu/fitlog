@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library, StickyNote } from 'lucide-react';
 import { useStore } from './store.jsx';
-import { VideoButtons, parseVideo } from './video.jsx';
+import { VideoButtons, VideoThumb, parseVideo } from './video.jsx';
 import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
 import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, guessEquipment, uid, setText, countSets, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
 import { ChartCard } from './charts.jsx';
@@ -290,9 +290,11 @@ export function ExercisesTab() {
       <div className="mt-4 space-y-2">
         {list.map((e) => (
           <button key={e.id} onClick={() => setDetail(e.id)} className="w-full card flex items-center gap-3 p-3 text-left min-h-[64px] active:bg-card2">
-            <div className="w-10 h-10 rounded-xl bg-card2 flex items-center justify-center shrink-0 text-muted">
-              {e.trackingType === 'time' ? <Timer size={20} /> : <Dumbbell size={20} />}
-            </div>
+            <VideoThumb ex={e} fallback={(
+              <div className="w-10 h-10 rounded-xl bg-card2 flex items-center justify-center shrink-0 text-muted">
+                {e.trackingType === 'time' ? <Timer size={20} /> : <Dumbbell size={20} />}
+              </div>
+            )} />
             <div className="flex-1 min-w-0">
               <div className="font-medium truncate">{e.name}</div>
               <div className="text-[13px] text-muted truncate">{e.targetMuscle || '—'}{counts[e.id] ? ` · 練過 ${counts[e.id]} 次` : ''}</div>
