@@ -38,7 +38,7 @@ const facts = ctx => {
   const past = Object.keys(log).map(Number).filter(d => d < today && log[d].length), last = past.length ? Math.max(...past) : null;
   return {
     log, today, goal, n, done: n >= goal, at: n ? clock(times[n - 1], ctx) : "",
-    word: n >= goal ? "噴過了" : n ? n + "/" + goal + " 次" : "還沒噴",
+    word: n >= goal ? "✓" : n ? n + "/" + goal + " 次" : "還沒",
     ago: last === null ? "" : "上次 " + (today - last === 1 ? "昨天" : today - last + " 天前"),
     share: d => Math.min(1, (log[d]?.length ?? 0) / goal),
   };
@@ -51,7 +51,7 @@ const cap = (w, h, share, o = {}) => Path({ d: [["M", 0, 1], ["L", 0, w / 2 / h]
 const bottle = (w, h, share, label) => {
   const top = Math.round(h * 0.7), base = h - top - 2;
   return VStack({ spacing: 2, width: w, height: h },
-    ZStack({ width: w, height: top }, cap(w, top, share, { accentable: true, label }), share >= 1 && w >= 24 ? Icon("check", { font: w >= 60 ? 48 : w >= 40 ? 28 : 17, weight: "bold", color: ON_GREEN, effect: { value: share } }) : null),
+    ZStack({ width: w, height: top }, cap(w, top, share, { accentable: true, label })),
     ZStack({ width: w, height: base }, RoundedRectangle({ radius: Math.min(10, Math.max(2, w * 0.12)), fill: BROWN, width: w, height: base }), w >= 24 ? Rectangle({ fill: LABEL, width: w, height: Math.round(base * 0.5) }) : null));
 };
 const logButton = (f, height) => Button({ action: "log", maxWidth: "infinity" },
@@ -61,9 +61,12 @@ const undoButton = hidden => Button({ action: "undo", hidden }, Icon("arrow-bend
 const slot = (f, height, font) => HStack({ spacing: 8, height, maxWidth: "infinity" },
   f.done ? t(f.at, font, "semibold", { ...LEFT, minScale: 0.7, privacy: true }) : logButton(f, height),
   f.done || f.goal > 1 ? undoButton(f.n === 0) : null);
-const says = (f, font, o) => t(f.word, font, "bold", { contentTransition: "numericText", accentable: true, privacy: true, ...o });
+// Not yet: a word. Done: only a check mark, in the same room.
+const says = (f, font, o) => f.done
+  ? Icon("check", { label: "今天有噴", font, weight: "bold", color: { light: "#137A3A", dark: "#5BDB90" }, height: Math.ceil(font * 1.2), accentable: true, privacy: true, effect: { value: f.n }, ...o })
+  : t(f.word, font, "bold", { height: Math.ceil(font * 1.2), contentTransition: "numericText", accentable: true, privacy: true, ...o });
 
-// Whole weeks up to this one: each day is a cap with its date.
+// Whole weeks up to this one: each day is a cap with its date. Dates stand centered in their caps.
 const calendar = (f, weeks, w, h, gap) => {
   const first = weekOf(f.today)[0] - (weeks - 1) * 7, days = daysFrom(first, weeks * 7), sprayed = days.filter(d => f.share(d) >= 1).length;
   return VStack({ spacing: 0, maxWidth: "infinity" },
@@ -126,10 +129,10 @@ widget = {
   },
   extraWide: ctx => widget.render(ctx),
   lockScreen: {
-    circular: ctx => { const f = facts(ctx); return VStack({ spacing: 2 }, Icon(f.done ? "check-circle" : "drop", { font: 20, style: f.done ? "fill" : "regular" }), Text(f.word, { font: 13, weight: "semibold", lineLimit: 1, minScale: 0.6, privacy: true })); },
+    circular: ctx => { const f = facts(ctx); return f.done ? Icon("check", { label: "今天鼻噴，有噴", font: 34, weight: "bold", privacy: true }) : VStack({ spacing: 2 }, Icon("drop", { font: 20 }), Text(f.word, { font: 13, weight: "semibold", lineLimit: 1, minScale: 0.6, privacy: true })); },
     rectangular: ctx => { const f = facts(ctx); return VStack({ align: "leading", spacing: 0, ...LEFT },
       Text("今天鼻噴", { font: 15, weight: "semibold", lineLimit: 1 }),
-      Text(f.word, { font: 15, lineLimit: 1, privacy: true }),
+      f.done ? Icon("check", { label: "有噴", font: 15, weight: "bold", privacy: true }) : Text(f.word, { font: 15, lineLimit: 1, privacy: true }),
       Text(f.n ? f.at : f.ago, { font: 15, color: "secondary", lineLimit: 1, privacy: true })); },
     inline: ctx => { const f = facts(ctx); return Text("鼻噴：" + f.word + (f.done ? " " + f.at : ""), { privacy: true }); },
   },
