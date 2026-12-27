@@ -5,9 +5,9 @@ import { runICloudBackup } from './backup.js';
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
 const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
-  'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation', 'sa_db_row', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_woodchop'];
+  'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation', 'sa_db_row', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_woodchop', 'hand_gripper'];
 // 單側的手臂動作：預設每組分左、右記錄（持拍手和非持拍手常常不一樣強）
-const SPLIT_IDS = ['single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation'];
+const SPLIT_IDS = ['single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation', 'hand_gripper'];
 // 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
 const ASSISTED_IDS = ['pull_up'];
 const E = (id, name, category, trackingType, targetMuscle) => ({
@@ -111,6 +111,8 @@ export const SEED_EXERCISES = [
   { ...E('bed_ir_r', '平躺內旋放鬆（右手）', '伸展', 'time', '後肩'), note: '平躺，右上臂平放床上、離身體約 45 度，手肘彎 90 度、手指朝天花板。右手掌往腳的方向慢慢倒下去，左手可以輕輕幫忙壓；右肩要貼著床不要翹起來。肩膀前面會夾痛就少壓一點。' },
   { ...E('thread_needle_r', '穿針式（右手穿過去）', '伸展', 'time', '後肩'), note: '四足跪姿，右手從左手下面穿過去，右肩和頭側輕輕放到床上，屁股留在膝蓋上方，感覺右肩後面和上背拉開。' },
   { ...E('bed_hand_back_r', '側躺摸背（右手）', '伸展', 'time', '後肩'), note: '躺左側、右手在上面，右手背貼著後腰，沿著脊椎慢慢往上滑，到緊就停住呼吸，再往上一點點。用右手自己的力氣，不要硬扯。' },
+  // v24（使用者要求）：羽球手臂與小臂專項加握力器
+  { ...E('hand_gripper', '握力器', '重訓', 'weight_reps', '前臂/握力'), equipment: 'machine', note: '快速握到底、停 1～2 秒，再慢慢放開 2～3 秒，手腕保持打直。可調式就填刻度的公斤數；固定磅數的 kg 留空，只記次數。手肘內外側會痛就先停。' },
 ];
 
 // [exerciseId, defaultSets, defaultRestSeconds, 選項：{ duration: 計時類每組秒數, target: 目標次數/備註, ss: 和下一個動作組成超級組 }]
@@ -219,6 +221,7 @@ export const SEED_ROUTINES = [
     ['db_hammer_curl', 3, 60, { target: '12 下' }],
     ['sa_db_overhead_triceps_ext', 3, 60, { target: '每邊 12 下' }],
     ['db_external_rotation', 2, 45, { target: '每邊 15 下' }],
+    ['hand_gripper', 3, 45, { target: '每邊 10~15 下' }], // 放最後：先練握力會抓不住啞鈴
   ]),
   // v23（使用者要求）：取代 v21 的「肩膀放鬆：左上右下摸背」，全部在床上做、不用器材；全部計時，可以用自動循環
   R('rt_shoulder_bed', '床上肩膀放鬆（右肩）', [
@@ -243,6 +246,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  24: { exercises: ['hand_gripper'], routines: [] },
   23: { exercises: ['bed_chest_open', 'cross_body_stretch_r', 'bed_ir_r', 'thread_needle_r', 'open_book', 'bed_hand_back_r'], routines: ['rt_shoulder_bed'] },
   21: { exercises: ['ball_pec_r', 'doorway_pec_stretch', 'ball_rear_r', 'cross_body_stretch_r', 'overhead_triceps_stretch_l', 'towel_behind_back_r', 'open_book'], routines: [] },
   18: { exercises: ['push_up', 'bw_squat', 'mountain_climber', 'jumping_jack_reps', 'high_knees', 'plank'], routines: ['rt_morning_ladder'] },
@@ -289,7 +293,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 23;
+const DATA_VERSION = 24;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -308,6 +312,11 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v24（使用者要求）：羽球手臂與小臂專項最後加上握力器；課表其他內容（含自己改過的）不動
+function upgradeV24(n) {
+  const x = SEED_ROUTINES.find((r) => r.id === 'rt_badminton_arm_forearm').exercises.find((e) => e.exerciseId === 'hand_gripper');
+  return { ...n, routines: n.routines.map((r) => (r.id === 'rt_badminton_arm_forearm' && !r.exercises.some((e) => e.exerciseId === 'hand_gripper') ? { ...r, exercises: [...r.exercises, { ...x }] } : r)) };
+}
 // v23（使用者要求）：床上版取代 v21 的肩膀課表，放在同一個位置；舊課表自己改過的就留著
 const V21_REACH = 'ball_pec_r:1,doorway_pec_stretch:2,ball_rear_r:1,cross_body_stretch_r:4,overhead_triceps_stretch_l:2,open_book:2,towel_behind_back_r:3';
 function upgradeV23(n) {
@@ -504,6 +513,7 @@ export function migrate(d) {
   if (v < 20) res = upgradeV20(res);
   if (v < 22) res = upgradeV22(res);
   if (v < 23) res = upgradeV23(res);
+  if (v < 24) res = upgradeV24(res);
   return res;
 }
 
