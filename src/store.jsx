@@ -75,6 +75,7 @@ export const SEED_EXERCISES = [
   E('open_book', '側躺開書式', '伸展', 'time', '胸椎/胸口'),
   // v15：腿後勾（Day A 補後側鏈）；伸展換掉 sleeper、補腿後側與前臂
   E('seated_leg_curl', '坐姿腿後勾（器械）', '重訓', 'weight_reps', '腿後側'),
+  { ...E('lying_leg_curl', '趴姿腿後勾（器械）', '重訓', 'weight_reps', '腿後側'), note: '膝蓋骨剛好超出椅墊邊緣、對齊機器轉軸，滾輪靠在腳跟上方。髖部貼住椅墊不要翹起來，勾到底停 1 秒，慢慢放 2～3 秒。' },
   E('cross_body_stretch', '抱臂肩後伸展', '伸展', 'time', '後肩'),
   E('hamstring_stretch', '坐姿腿後側伸展', '伸展', 'time', '腿後側'),
   E('forearm_stretch', '前臂伸展（掌心朝上、朝下各一次）', '伸展', 'time', '前臂'),
@@ -131,7 +132,7 @@ export const SEED_ROUTINES = [
   R('rt_gym_day_a', '週一｜健身房 Day A', [
     ['barbell_squat', 4, 90, { target: '6~8 下' }],
     ['bulgarian_split_squat', 3, 60, { target: '每邊 8~12 下' }],
-    ['seated_leg_curl', 3, 60, { target: '10~12 下' }],
+    ['lying_leg_curl', 3, 60, { target: '10~12 下' }],
     ['seated_cable_row', 3, 90, { target: '10~12 下' }],
     ['single_arm_db_bench', 3, 60, { target: '每邊 8~12 下' }],
     ['barbell_curl', 3, 60, { target: '8~12 下' }],
@@ -246,6 +247,7 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  25: { exercises: ['lying_leg_curl'], routines: [] },
   24: { exercises: ['hand_gripper'], routines: [] },
   23: { exercises: ['bed_chest_open', 'cross_body_stretch_r', 'bed_ir_r', 'thread_needle_r', 'open_book', 'bed_hand_back_r'], routines: ['rt_shoulder_bed'] },
   21: { exercises: ['ball_pec_r', 'doorway_pec_stretch', 'ball_rear_r', 'cross_body_stretch_r', 'overhead_triceps_stretch_l', 'towel_behind_back_r', 'open_book'], routines: [] },
@@ -293,7 +295,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 24;
+const DATA_VERSION = 25;
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -312,6 +314,11 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v25（使用者要求）：學校健身房只有趴姿腿後勾，課表裡的坐姿腿後勾原位換成趴姿，組數、次數、休息照舊；坐姿的動作與紀錄保留
+function upgradeV25(n) {
+  return { ...n, routines: n.routines.map((r) => (r.exercises.some((e) => e.exerciseId === 'seated_leg_curl') && !r.exercises.some((e) => e.exerciseId === 'lying_leg_curl')
+    ? { ...r, exercises: r.exercises.map((e) => (e.exerciseId === 'seated_leg_curl' ? { ...e, exerciseId: 'lying_leg_curl' } : e)) } : r)) };
+}
 // v24（使用者要求）：羽球手臂與小臂專項最後加上握力器；課表其他內容（含自己改過的）不動
 function upgradeV24(n) {
   const x = SEED_ROUTINES.find((r) => r.id === 'rt_badminton_arm_forearm').exercises.find((e) => e.exerciseId === 'hand_gripper');
@@ -514,6 +521,7 @@ export function migrate(d) {
   if (v < 22) res = upgradeV22(res);
   if (v < 23) res = upgradeV23(res);
   if (v < 24) res = upgradeV24(res);
+  if (v < 25) res = upgradeV25(res);
   return res;
 }
 

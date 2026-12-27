@@ -11,7 +11,7 @@ const QUERY = {
   seated_cable_row: '坐姿划船 教學', single_arm_db_bench: 'single arm dumbbell bench press how to', standing_calf_raise: 'standing barbell calf raise how to',
   barbell_lunge: '槓鈴 弓箭步 教學', lat_pulldown: '滑輪下拉 教學', seated_sa_db_ohp: 'seated single arm dumbbell shoulder press how to',
   db_romanian_deadlift: '啞鈴 羅馬尼亞硬舉 教學', cable_face_pull: '臉拉 face pull 教學', cable_woodchop: 'cable woodchop how to',
-  romanian_deadlift: '槓鈴 羅馬尼亞硬舉 教學', pull_up: '引體向上 教學 輔助', seated_db_ohp: '坐姿 啞鈴肩推 教學', seated_leg_curl: '坐姿腿後勾 教學',
+  romanian_deadlift: '槓鈴 羅馬尼亞硬舉 教學', pull_up: '引體向上 教學 輔助', seated_db_ohp: '坐姿 啞鈴肩推 教學', seated_leg_curl: '坐姿腿後勾 教學', lying_leg_curl: '趴姿腿後勾 教學',
   db_goblet_squat: '高腳杯深蹲 教學', db_bent_over_row: '啞鈴 俯身划船 教學', db_floor_press: '啞鈴 地板臥推 教學', db_thruster: 'dumbbell thruster how to',
   db_russian_twist: '俄羅斯轉體 教學', slider_leg_curl: 'towel slider hamstring curl how to', sa_db_row: '單臂啞鈴划船 教學', db_biceps_curl: '啞鈴二頭彎舉 教學',
   sa_db_calf_raise: 'single leg dumbbell calf raise how to', db_reverse_lunge: 'dumbbell reverse lunge how to', db_reverse_fly: '啞鈴 俯身反向飛鳥 教學', db_woodchop: 'dumbbell woodchop how to',

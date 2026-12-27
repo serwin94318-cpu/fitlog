@@ -15,6 +15,7 @@ export const VIDEOS = {
   romanian_deadlift: '7j-2w4-P14I', // Nuffield Health｜Romanian Deadlift | Nuffield Health
   pull_up: 'wFj808u2HWU', // PureGym｜How To Use The Assisted Pull Up Machine
   seated_db_ohp: 'rO_iEImwHyo', // Max Euceda｜How to do the SEATED DUMBBELL SHOULDER PRESS! | 2 Minute Tutorial
+  lying_leg_curl: 'QjNFk4F5dAs', // PureGym｜How To Use The Prone Leg Curl Machine
   seated_leg_curl: 't9sTSr-JYSs', // SilverSneakers｜Beginner's Guide: Seated Leg Curl
   db_goblet_squat: 'Xjo_fY9Hl9w', // Live Lean TV Daily Exercises｜How To Do A DUMBBELL GOBLET SQUAT | Exercise Demonstration Video and Guide
   db_bent_over_row: '6gvmcqr226U', // PureGym｜How To Do A Dumbbell Bent Over Row
