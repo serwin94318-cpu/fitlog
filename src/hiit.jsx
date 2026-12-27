@@ -3,6 +3,7 @@ import { X, Play, Pause, SkipForward, SkipBack, Plus, ChevronUp, ChevronDown, Ti
 import { useStore, useNow } from './store.jsx';
 import { Sheet, Stepper, Chip, Segmented, Toggle, useDialog, cx } from './ui.jsx';
 import { ExercisePicker } from './exercises.jsx';
+import { VideoLink } from './video.jsx';
 import { uid, ymd, fmtClock, fmtSec, fmtDur, unlockAudio, beep, chime, vibrate, setAudioSession, speak, unlockSpeech, stopSpeech, canSpeak } from './lib.js';
 import { startMusic, stopMusic, setMusicPhase, setMusicVolume } from './music.js';
 
@@ -393,6 +394,8 @@ export function HiitPlayer() {
 
   const ph = PHASE[cur.type];
   const onWork = cur.type === 'work';
+  // 示範影片：動作時看現在這個，準備／休息時看下一個；打開影片會先暫停計時
+  const demo = exercises.find((e) => e.id === (onWork ? cur : next)?.exerciseId);
   const frac = cur.secs ? remainMs / 1000 / cur.secs : 0;
   const R = 46, C = 2 * Math.PI * R;
   const big = Math.ceil(remainMs / 1000);
@@ -413,6 +416,7 @@ export function HiitPlayer() {
       <div className="flex-1 flex flex-col items-center justify-center px-5 min-h-0">
         <div className={cx('text-[15px] font-bold tracking-wide', ph.text)}>{ph.label}{cur.pos ? ` · ${cur.pos}` : ''}</div>
         <div className="text-[clamp(26px,7.5vw,40px)] font-bold text-center leading-tight mt-1 max-w-full">{cur.type === 'rest' && next ? '休息一下' : cur.name}</div>
+        {demo && <VideoLink ex={demo} onOpen={() => p.running && toggle()} className={cx('mt-2', onWork ? 'bg-black/10 text-black' : 'bg-white/10 text-white')} />}
         <div className="relative w-[min(78vw,46vh,380px)] aspect-square mt-4">
           <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
             <circle cx="50" cy="50" r={R} fill="none" stroke={onWork ? 'rgba(0,0,0,.15)' : 'rgba(255,255,255,.08)'} strokeWidth="5" />

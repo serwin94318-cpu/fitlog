@@ -18,6 +18,7 @@ import {
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
+import { VideoLink } from './video.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 import { MatchSheet, MatchCard } from './matches.jsx';
 
@@ -732,6 +733,7 @@ export function ActiveWorkout() {
                     {ex.assisted && <span className="shrink-0 text-[11px] px-1.5 h-5 inline-flex items-center rounded bg-amber-400/10 text-amber-300">輔助重量</span>}
                     {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
                   </div>
+                  {!active.edit && <VideoLink ex={ex} className="float-right ml-2 mt-1 border border-line text-neutral-200 active:bg-line" />}
                   {it.sets.some((s) => !s.isWarmup) && (
                     <div className="text-[13px] text-accent mt-0.5 truncate">目標 {countSets(it.sets.filter((s) => !s.isWarmup))} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
                   )}

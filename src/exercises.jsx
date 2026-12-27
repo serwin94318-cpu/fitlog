@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library, StickyNote } from 'lucide-react';
 import { useStore } from './store.jsx';
+import { VideoButtons, parseVideo } from './video.jsx';
 import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
 import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, guessEquipment, uid, setText, countSets, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
 import { ChartCard } from './charts.jsx';
@@ -82,7 +83,9 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
   const equip = exEquip(f);
   const save = () => {
     if (!f.name.trim()) return notify('請輸入動作名稱', 'err');
-    const ex = { ...f, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral, splitSides: !!(f.unilateral && f.splitSides), assisted: f.trackingType === 'weight_reps' && !!f.assisted };
+    const video = parseVideo(f.video);
+    if (video === null) return notify('影片連結看不懂，請貼上完整網址', 'err');
+    const ex = { ...f, video: video || undefined, name: f.name.trim(), targetMuscle: (f.targetMuscle || '').trim(), note: (f.note || '').trim() || undefined, id: f.id || uid('ex'), equipment: equip, unilateral: !!f.unilateral, splitSides: !!(f.unilateral && f.splitSides), assisted: f.trackingType === 'weight_reps' && !!f.assisted };
     saveExercise(ex);
     notify(initial ? '已更新動作' : '已新增動作');
     onSaved?.(ex.id);
@@ -104,6 +107,9 @@ export function ExerciseForm({ open, onClose, initial, onSaved }) {
       <input className="inp text-left" value={f.targetMuscle} onChange={(e) => set('targetMuscle')(e.target.value)} placeholder="例如：三角肌中束" />
       <label className="lbl mt-4">固定備註（訓練時會顯示）</label>
       <textarea id="ex-note" className="inp text-left h-20 py-2 leading-relaxed" value={f.note || ''} onChange={(e) => set('note')(e.target.value)} placeholder="例如：座椅調第 4 格、用繩索把手" />
+      <label className="lbl mt-4">示範影片連結（選填）</label>
+      <input id="ex-video" className="inp text-left" inputMode="url" autoCapitalize="off" autoCorrect="off" value={f.video || ''} onChange={(e) => set('video')(e.target.value)} placeholder="貼上 YouTube、IG、抖音的分享連結" />
+      <p className="text-[12px] text-muted mt-1.5">有填的話，「看示範」會打開這支影片；沒填就開 YouTube 搜尋這個動作的教學。</p>
       {f.trackingType === 'weight_reps' && (
         <>
           <label className="lbl mt-4">器材</label>
@@ -212,6 +218,8 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
       action={<button className="icon-btn" onClick={onEdit} aria-label="編輯"><Pencil size={20} /></button>}>
       <div className="flex items-center gap-2"><CatTag c={ex.category} />{ex.unilateral && <span className="inline-flex items-center h-6 px-2 rounded-md border border-blue/40 bg-blue/10 text-blue text-[12px] font-medium">{ex.splitSides ? '單側 · 分左右' : '單側 ×2'}</span>}{ex.assisted && <span className="inline-flex items-center h-6 px-2 rounded-md border border-amber-400/40 bg-amber-400/10 text-amber-300 text-[12px] font-medium">輔助重量</span>}<span className="text-muted text-[14px] truncate">{ex.targetMuscle}</span></div>
       {ex.note && <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/5 px-3 py-2 text-[14px] text-amber-200 flex items-start gap-1.5"><StickyNote size={15} className="shrink-0 mt-0.5" />{ex.note}</div>}
+
+      <VideoButtons ex={ex} />
 
       <div className="flex items-center gap-1.5 mt-5 mb-2 px-1 text-[13px] font-semibold text-muted"><Trophy size={15} className="text-accent" /> 個人紀錄（PR）</div>
       <div className="grid grid-cols-3 gap-2">
