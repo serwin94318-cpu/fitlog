@@ -14,7 +14,7 @@ import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession, audioSess
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
   unlockAudio, unlockSpeech, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
-  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, SIDE_LABEL, reducedW, parseRepRange, stretchIdsOf, isGoalLog,
+  suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, countSets, SIDE_LABEL, reducedW, parseRepRange, stretchIdsOf, isGoalLog,
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
@@ -129,7 +129,7 @@ export function WorkoutTab() {
       w.items = w.items.map((it) => {
         if (exercises.find((e) => e.id === it.exerciseId)?.trackingType === 'time') return it;
         const work = it.sets.filter((s) => !s.isWarmup);
-        if (doneUnits(work.map((x) => ({ ...x, completed: true }))) <= 1) return it;
+        if (countSets(work) <= 1) return it;
         // 分左右的動作：少一組 = 拿掉最後的左、右兩列
         const tail = work[work.length - 1].side === 'R' && work[work.length - 2]?.side === 'L' ? 2 : 1;
         const drop = new Set(work.slice(-tail).map((x) => x.id));
@@ -619,8 +619,8 @@ export function ActiveWorkout() {
   const adjRest = (d) => update((a) => (a.rest ? { ...a, rest: { ...a.rest, endAt: Math.max(Date.now() + 1000, a.rest.endAt + d * 1000), total: Math.max(1, a.rest.total + d) } } : a));
 
   const elapsed = active.backfill ? active.backfill.durationSeconds : (now - active.startedAt) / 1000;
-  const doneSets = active.items.reduce((a, it) => a + it.sets.filter((s) => s.completed).length, 0);
-  const totalSets = active.items.reduce((a, it) => a + it.sets.length, 0);
+  const doneSets = active.items.reduce((a, it) => a + doneUnits(it.sets), 0);
+  const totalSets = active.items.reduce((a, it) => a + countSets(it.sets), 0);
 
   const finish = async () => {
     if (!doneSets) {
@@ -733,7 +733,7 @@ export function ActiveWorkout() {
                     {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
                   </div>
                   {it.sets.some((s) => !s.isWarmup) && (
-                    <div className="text-[13px] text-accent mt-0.5 truncate">目標 {it.sets.filter((s) => !s.isWarmup).length} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
+                    <div className="text-[13px] text-accent mt-0.5 truncate">目標 {countSets(it.sets.filter((s) => !s.isWarmup))} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
                   )}
                   <div className="text-[13px] text-muted mt-0.5 truncate">
                     {prev ? <>上次 <span className="text-blue">{prev.record.sets.map((s) => setText(s, ex.trackingType, unit)).join('、')}</span></> : '第一次做這個動作'}

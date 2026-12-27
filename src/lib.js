@@ -61,6 +61,9 @@ export const setVolume = (r, s) => (s.isWarmup || r.assisted ? 0 : (s.weight || 
 export const recordVolume = (r) => r.sets.reduce((a, s) => a + setVolume(r, s), 0);
 export const logVolume = (log) => log.records.reduce((t, r) => t + recordVolume(r), 0);
 
+// 幾「組」：分左右記的動作，緊接在左邊後面的右邊和左邊算同一組
+export const countSets = (sets) => sets.filter((x, i) => !(x.side === 'R' && sets[i - 1]?.side === 'L')).length;
+
 // 組號：熱身組不編號；連續的「左、右」兩組共用同一個號碼
 export const setNumbers = (sets) => {
   let n = 0, open = null;
@@ -502,7 +505,7 @@ export function muscleSets(logs, exercises, fromTs, toTs, weeks = 1) {
     l.records.forEach((r) => {
       const ex = exMap[r.exerciseId] || { name: r.exerciseName, targetMuscle: '' };
       if (ex.category === '伸展' || ex.category === '有氧') return;
-      const n = r.sets.filter((s) => !s.isWarmup).length;
+      const n = countSets(r.sets.filter((s) => !s.isWarmup));
       if (!n) return;
       exerciseRegions(ex).forEach((g) => { m[g] = (m[g] || 0) + n; (by[g] = by[g] || {})[ex.name] = (by[g][ex.name] || 0) + n; });
     });

@@ -4,7 +4,7 @@ import { useStore, DEFAULT_AI } from './store.jsx';
 import { Sheet, Chip, Segmented, useDialog, Empty } from './ui.jsx';
 import {
   ymd, round1, toUnit, fmtW, fmtSec, fmtDur, logVolume, e1rm, suggestNext, sugLabel, exStep, exEquip, EQUIPMENT, SIDE_LABEL,
-  readinessScore, isSport, logLoad, logRpe, loadStats, LOAD_TEXT,
+  readinessScore, isSport, logLoad, logRpe, loadStats, LOAD_TEXT, countSets,
 } from './lib.js';
 
 const DAY = 86400000;
@@ -86,7 +86,7 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
     const k = monday(l.startedAt), w = weeks.get(k) || { n: 0, min: 0, sets: 0, vol: 0, load: 0, sload: 0 };
     const x = logLoad(l); w.load += x.load; if (x.sport) w.sload += x.load;
     w.n += 1; w.min += (l.durationSeconds || 0) / 60; w.vol += logVolume(l);
-    w.sets += l.records.reduce((a, r) => a + (isTime(r) ? 0 : work(r).length), 0);
+    w.sets += l.records.reduce((a, r) => a + (isTime(r) ? 0 : countSets(work(r))), 0);
     weeks.set(k, w);
   });
   L.push('', '== 每週概況（週一開始；組數只算重量訓練的正式組）==');
@@ -100,7 +100,7 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   // ---- 各部位組數 ----
   const mus = {};
   logs.forEach((l) => l.records.forEach((r) => {
-    const n = isTime(r) ? 0 : work(r).length;
+    const n = isTime(r) ? 0 : countSets(work(r));
     if (!n) return;
     (exOf(r).targetMuscle || '未分類').split(/[/、,，]/).map((s) => s.trim()).filter(Boolean).forEach((m) => { mus[m] = (mus[m] || 0) + n; });
   }));
@@ -125,7 +125,7 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   // ---- 各動作 ----
   const byEx = new Map();
   logs.forEach((l) => l.records.forEach((r) => {
-    if (!work(r).length) return;
+    if (!countSets(work(r))) return;
     const a = byEx.get(r.exerciseId) || [];
     a.push({ l, r }); byEx.set(r.exerciseId, a);
   }));

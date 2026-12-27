@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Search, Plus, Check, Pencil, Trash2, Timer, Dumbbell, ChevronRight, Trophy, Library, StickyNote } from 'lucide-react';
 import { useStore } from './store.jsx';
 import { Sheet, Chip, Segmented, Stepper, Toggle, useDialog, cx, Empty } from './ui.jsx';
-import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, guessEquipment, uid, setText, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
+import { CATEGORIES, CAT_COLOR, EQUIPMENT, exEquip, exStep, isNoLoad, guessEquipment, uid, setText, countSets, fmtW, fmtSec, parseYmd, round1, toUnit, exerciseSessions } from './lib.js';
 import { ChartCard } from './charts.jsx';
 
 export const CatTag = ({ c }) => (
@@ -186,7 +186,7 @@ function ExerciseDetail({ ex, onClose, onEdit }) {
       { id: 'maxW', label: '最大重量', markMax: true, fmt: (v, full) => (full ? W(v, false) : String(round1(toUnit(v, unit)))), data: sess.map((s) => ({ x: s.x, y: s.maxW, sub: `${fmtW(s.best.weight, unit)}${unit} × ${s.best.reps ?? 0}` })) },
       { id: 'e1rm', label: '預估 1RM', markMax: true, fmt: (v, full) => (full ? W(v, false) : String(Math.round(toUnit(v, unit)))), data: sess.map((s) => ({ x: s.x, y: s.e1rm })) },
       ...(sess.some((s) => s.rpe) ? [{ id: 'rpe', label: '平均 RPE', fmt: (v) => String(Math.round(v * 10) / 10), data: sess.filter((s) => s.rpe).map((s) => ({ x: s.x, y: s.rpe, sub: `${fmtW(s.best.weight, unit)}${unit} × ${s.best.reps ?? 0}` })) }] : []),
-      { id: 'volume', label: '訓練容量', markMax: true, fmt: (v, full) => (full ? `${big(v)} ${unit}` : big(v)), data: sess.map((s) => ({ x: s.x, y: s.volume, sub: `${s.record.sets.filter((x) => !x.isWarmup).length} 組` })) },
+      { id: 'volume', label: '訓練容量', markMax: true, fmt: (v, full) => (full ? `${big(v)} ${unit}` : big(v)), data: sess.map((s) => ({ x: s.x, y: s.volume, sub: `${countSets(s.record.sets.filter((x) => !x.isWarmup))} 組` })) },
     ];
   } else {
     const a = top('maxReps'), b = top('totalReps');

@@ -7,7 +7,7 @@ import { BackfillSetup } from './backfill.jsx';
 import { logToWorkout } from './workout.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 import { MuscleMap } from './musclemap.jsx';
-import { ymd, parseYmd, hm, fmtDur, setText, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore, isSport, logLoad, SRPE_HINT } from './lib.js';
+import { ymd, parseYmd, hm, fmtDur, setText, countSets, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore, isSport, logLoad, SRPE_HINT } from './lib.js';
 
 export function HistoryTab() {
   const { logs, settings, deleteLog, active, setActive, exercises } = useStore();
@@ -83,7 +83,7 @@ export function HistoryTab() {
         <div className="space-y-3">
           {dayLogs.map((l) => {
             const vol = logVolume(l);
-            const sets = l.records.reduce((a, r) => a + r.sets.length, 0);
+            const sets = l.records.reduce((a, r) => a + countSets(r.sets), 0);
             return (
               <article key={l.id} className="card overflow-hidden">
                 <div className="p-4 pb-3 flex items-start gap-2">
