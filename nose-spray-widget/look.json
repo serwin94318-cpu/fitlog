@@ -1,0 +1,7 @@
+{"level": 3, "use": "personal", "core": "whether the nose spray was used today, yes or no, at what time; one button to log it, undo; the last days", "asked": "", "theme": false, "build": "bike", "things": ["green spray cap", "brown bottle", "mist drops", "bathroom shelf", "pollen", "tissue box"],
+"ideas": [
+{"name": "Green cap", "body": "round-topped green cap of their own bottle, flat, over a dark bottle", "holds": "cap filled = sprayed today; row of 7 small caps = the week", "detail": "no label, no logo, no shine", "own": true, "ground": "#FFFFFF #12261B #1E8E4E #D7EBDD, dark #101A14", "type": "rounded", "rows": "7 caps with weekday letters", "fit": 5, "calm": false},
+{"name": "Mist field", "body": "fan of drops from one corner, blue", "holds": "drops appear once sprayed", "detail": "no bottle", "own": false, "ground": "#E8F3FB #0F2A3D #1F6FB2, dark #0E1A24", "type": "default", "rows": "7 drops", "fit": 3, "calm": false},
+{"name": "Pollen calendar", "body": "yellow pollen dots that clear away", "holds": "each day is a dot, cleared when sprayed", "detail": "no flowers", "own": true, "ground": "#1D3557 #FFFFFF #FFD166, dark #13233A", "type": "rounded", "rows": "dot grid by week", "fit": 3, "calm": false},
+{"name": "Plain answer", "body": "white card, big word, one green mark", "holds": "word says sprayed or not yet, time below", "detail": "no object", "own": false, "ground": "#FFFFFF #111111 #6B6B6B #1E7B34, dark #1C1C1E", "type": "default", "rows": "7 dots", "fit": 4, "calm": true}
+]}
