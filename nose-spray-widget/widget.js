@@ -39,7 +39,7 @@ const facts = ctx => {
   return {
     log, today, goal, n, done: n >= goal, at: n ? clock(times[n - 1], ctx) : "",
     word: n >= goal ? "✓" : n ? n + "/" + goal + " 次" : "還沒",
-    ago: last === null ? "" : "上次 " + (today - last === 1 ? "昨天" : today - last + " 天前"),
+    ago: last === null ? "" : today - last === 1 ? "昨天" + clock(log[last].at(-1), ctx).replace(/^(?=\d)/, " ") : "上次 " + (today - last) + " 天前",
     share: d => Math.min(1, (log[d]?.length ?? 0) / goal),
   };
 };
@@ -57,9 +57,11 @@ const bottle = (w, h, share, label) => {
 const logButton = (f, height) => Button({ action: "log", maxWidth: "infinity" },
   Text(f.n ? "再記一次" : "我噴了", { font: 15, weight: "semibold", color: GROUND, lineLimit: 1, height, maxWidth: "infinity", background: INK, clip: "capsule" }));
 const undoButton = hidden => Button({ action: "undo", hidden }, Icon("arrow-bend-up-left", { label: "復原，取消這次紀錄", font: 17, color: GRAY, width: 32, height: 32, frameAlign: "trailing" }));
-// The slot of the control: the button until it is done, then the time and undo.
-const slot = (f, height, font) => HStack({ spacing: 8, height, maxWidth: "infinity" },
-  f.done ? t(f.at, font, "semibold", { ...LEFT, minScale: 0.7, privacy: true }) : logButton(f, height),
+// Under the state: the time of today, else the last time before.
+const line = (f, font, o) => f.n ? t(f.at, 15, "semibold", { privacy: true, ...o }) : second(f.ago, font, { privacy: true, ...o });
+// The slot of the control: the button until it is done, then the last time before today, and undo.
+const slot = (f, height, font) => HStack({ spacing: f.done ? 0 : 8, height, maxWidth: "infinity", margin: { trailing: f.done ? -4 : 0 } },
+  f.done ? second(f.ago, font, { ...LEFT, privacy: true }) : logButton(f, height),
   f.done || f.goal > 1 ? undoButton(f.n === 0) : null);
 // Not yet: a word. Done: only a check mark, in the same room.
 const says = (f, font, o) => f.done
@@ -113,19 +115,19 @@ widget = {
     const now = share => bottle(...share, f.share(f.today), name);
     if (fam === "small") return VStack({ ...root, align: "leading", spacing: 0 },
       HStack({ align: "top", spacing: 4, height: 76, maxWidth: "infinity" },
-        VStack({ align: "leading", spacing: 2, ...LEFT }, second("今天鼻噴", 15), says(f, 28), second(f.done ? "" : f.ago, 13, { privacy: true })),
-        now([28, 76])),
-      Spacer({ minLength: 0 }), slot(f, 36, 20));
+        VStack({ align: "leading", spacing: 2, ...LEFT }, second("今天鼻噴", 15), says(f, 28), line(f, 13)),
+        now([24, 76])),
+      Spacer({ minLength: 0 }), slot(f, 36, 13));
     if (fam === "medium") return HStack({ ...root, spacing: 20 },
-      VStack({ align: "leading", spacing: 2, width: 120, maxHeight: "infinity" }, second("今天鼻噴", 15, LEFT), says(f, 34, LEFT), second(f.done ? "" : f.ago, 13, { ...LEFT, privacy: true }), Spacer({ minLength: 0 }), slot(f, 40, 20)),
+      VStack({ align: "leading", spacing: 2, width: 120, maxHeight: "infinity" }, second("今天鼻噴", 15, LEFT), says(f, 28, LEFT), line(f, 15, LEFT), Spacer({ minLength: 0 }), slot(f, 36, 13)),
       VStack({ align: "leading", spacing: 0, ...FULL }, second("近 7 天", 15, { ...LEFT, padding: { leading: 2 } }), Spacer({ minLength: 0 }),
         HStack({ spacing: 0, maxWidth: "infinity" }, daysFrom(f.today - 6, 7).map(d => VStack({ spacing: 6, maxWidth: "infinity" }, bottle(18, 68, f.share(d), "星期" + WEEKDAYS[partsOf(d).weekday] + (f.share(d) >= 1 ? "，有噴" : "，沒有紀錄")),
           t(WEEKDAYS[partsOf(d).weekday], 13, d === f.today ? "bold" : "regular", { color: d === f.today ? INK : GRAY }))))));
     const top = (w, h, font) => HStack({ spacing: 20, height: h, maxWidth: "infinity" }, now([w, h]),
-      VStack({ align: "leading", spacing: 2, ...FULL }, second("今天鼻噴", 15, LEFT), says(f, font, LEFT), second(f.done ? "" : f.ago, 15, { ...LEFT, privacy: true }), Spacer({ minLength: 0 }), slot(f, 36, 20)));
+      VStack({ align: "leading", spacing: 2, ...FULL }, second("今天鼻噴", 15, LEFT), says(f, font, LEFT), line(f, 15, LEFT), Spacer({ minLength: 0 }), slot(f, 36, 15)));
     if (fam === "extraWide") return HStack({ ...root, spacing: 32 }, top(124, ctx.height - 40, 48), VStack({ ...FULL }, calendar(f, 5, 40, 48, 6)));
     const xl = fam === "extraLarge";
-    return VStack({ ...root, spacing: 0 }, xl ? top(72, 184, 48) : top(48, 122, 34), Spacer({ minLength: 12 }), xl ? calendar(f, 7, 29, 34, 4) : calendar(f, 4, 27, 31, 4));
+    return VStack({ ...root, spacing: 0 }, xl ? top(72, 184, 48) : top(48, 122, 28), Spacer({ minLength: 12 }), xl ? calendar(f, 7, 29, 34, 4) : calendar(f, 4, 27, 31, 4));
   },
   extraWide: ctx => widget.render(ctx),
   lockScreen: {

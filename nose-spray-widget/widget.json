@@ -1,8 +1,8 @@
 {
- "skill": "f578aba9.0cfccaa8",
+ "skill": "f578aba9.b9c0c808",
  "harness": "1.1",
  "name": "鼻噴紀錄",
- "prompt": "我會忘記有沒有噴過（鼻噴劑），幫我做一個小工具放在 iPhone。沒噴顯示「還沒」，噴了就打勾",
+ "prompt": "我會忘記有沒有噴過（鼻噴劑），幫我做一個小工具放在 iPhone。沒噴顯示「還沒」，噴了就打勾。顯示今天幾點噴的，昨天有噴也顯示昨天的時間",
  "look": {
   "level": 3,
   "style": "Green cap",
