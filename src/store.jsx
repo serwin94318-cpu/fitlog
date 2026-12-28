@@ -113,6 +113,10 @@ export const SEED_EXERCISES = [
   { ...E('thread_needle_r', '穿針式（右手穿過去）', '伸展', 'time', '後肩'), note: '四足跪姿，右手從左手下面穿過去，右肩和頭側輕輕放到床上，屁股留在膝蓋上方，感覺右肩後面和上背拉開。' },
   { ...E('bed_hand_back_r', '側躺摸背（右手）', '伸展', 'time', '後肩'), note: '躺左側、右手在上面，右手背貼著後腰，沿著脊椎慢慢往上滑，到緊就停住呼吸，再往上一點點。用右手自己的力氣，不要硬扯。' },
   // v24（使用者要求）：羽球手臂與小臂專項加握力器
+  // v27：肱骨前移與圓肩改善
+  { ...E('pec_minor_release', '胸小肌放鬆與伸展', '伸展', 'time', '胸部'), note: '用按摩球或手指，壓在鎖骨下方、靠近肩膀的肉上，慢慢呼吸。力道到痠就好；手麻或刺痛就換位置。' },
+  { ...E('serratus_release', '前鋸肌放鬆與伸展', '伸展', 'time', '前鋸肌'), note: '用按摩球或手掌，放在腋下往下的側邊肋骨上，輕輕慢慢推，配合呼吸。這裡肉薄，不要用力壓骨頭。' },
+  { ...E('band_row', '彈力帶划船（後拉）', '重訓', 'weight_reps', '上背/背部'), equipment: 'band', note: '彈力帶固定在與手肘同高的地方，手肘貼著身體往後拉，肩胛往後夾停 1 秒，再慢慢放。不要聳肩，手肘不要拉到身體後面太多。' },
   { ...E('hand_gripper', '握力器', '重訓', 'weight_reps', '前臂/握力'), equipment: 'machine', note: '快速握到底、停 1～2 秒，再慢慢放開 2～3 秒，手腕保持打直。可調式就填刻度的公斤數；固定磅數的 kg 留空，只記次數。手肘內外側會痛就先停。' },
 ];
 
@@ -197,6 +201,17 @@ export const SEED_ROUTINES = [
     ['band_pull_apart', 2, 30, { target: '15~20 下' }],
     ['side_lying_db_er', 2, 30, { target: '每邊 12~15 下' }],
   ]) }, // 保養動作固定輕量：照課表次數、不建議加重
+  // v27（使用者要求）：動作與組數來自使用者整理的影片；死蟲式、貓牛式的秒數、阻力帶的組數次數、休息是查資料補的。固定輕量
+  { light: true, ...R('rt_shoulder_posture', '肱骨前移與圓肩改善（約 25 分鐘）', [
+    ['dead_bug', 5, 20, { duration: 30, target: '30 秒 · 每邊約 4～5 下，慢慢做' }],
+    ['cat_cow', 5, 10, { duration: 30, target: '30 秒 · 來回約 4～5 次，配合呼吸' }],
+    ['pec_minor_release', 2, 10, { duration: 60, target: '左右各 30 秒' }],
+    ['cross_body_stretch', 2, 10, { duration: 60, target: '後三角肌 · 左右各 30 秒' }],
+    ['serratus_release', 2, 10, { duration: 60, target: '左右各 30 秒' }],
+    ['side_lying_db_er', 2, 45, { target: '每邊 10 下' }],
+    ['band_row', 3, 45, { target: '8~12 下' }],
+    ['band_external_rotation', 3, 30, { target: '每邊 8~12 下' }],
+  ]) },
   // 爆發與步法：每下都要全力、品質優先，組間休息足；比賽前 2 天內不要做
   R('rt_badminton_power', '羽球爆發與步法', [
     ['jumping_jack', 1, 30, { duration: 120, target: '熱身 2 分鐘' }],
@@ -247,6 +262,8 @@ export const SEED_ROUTINES = [
 
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
+  // 課表會用到的舊動作也列進來：使用者刪掉過的話要補回，不然課表會缺動作
+  27: { exercises: ['pec_minor_release', 'serratus_release', 'band_row', 'dead_bug', 'cat_cow', 'cross_body_stretch', 'side_lying_db_er', 'band_external_rotation'], routines: ['rt_shoulder_posture'] },
   25: { exercises: ['lying_leg_curl'], routines: [] },
   24: { exercises: ['hand_gripper'], routines: [] },
   23: { exercises: ['bed_chest_open', 'cross_body_stretch_r', 'bed_ir_r', 'thread_needle_r', 'open_book', 'bed_hand_back_r'], routines: ['rt_shoulder_bed'] },
@@ -295,7 +312,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 26; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 27; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下

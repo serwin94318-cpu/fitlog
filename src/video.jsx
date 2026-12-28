@@ -7,6 +7,7 @@ import { cx, Sheet } from './ui.jsx';
 
 // 預設動作的搜尋關鍵字；常見動作用中文，冷門的用英文比較搜得到對的影片
 const QUERY = {
+  pec_minor_release: '胸小肌 放鬆 按摩球', serratus_release: '前鋸肌 放鬆 按摩球', band_row: 'standing resistance band row how to',
   barbell_curl: '槓鈴二頭彎舉 教學', barbell_squat: '槓鈴深蹲 教學', bulgarian_split_squat: '啞鈴 保加利亞分腿蹲 教學',
   seated_cable_row: '坐姿划船 教學', single_arm_db_bench: 'single arm dumbbell bench press how to', standing_calf_raise: 'standing barbell calf raise how to',
   barbell_lunge: '槓鈴 弓箭步 教學', lat_pulldown: '滑輪下拉 教學', seated_sa_db_ohp: 'seated single arm dumbbell shoulder press how to',

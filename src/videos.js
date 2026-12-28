@@ -1,5 +1,8 @@
 // 每個預設動作的示範影片（YouTube 影片編號）。都確認過影片還在、允許嵌入播放；新增預設動作時要補一筆。
 export const VIDEOS = {
+  pec_minor_release: 'awvdn_UHwh8', // 物理治療師張勝傑｜胸小肌自我按摩放鬆
+  serratus_release: '3M5fYF9yxoY', // 澄心康健醫療體系 l 神經復健 l 動作優化 l 高齡運動｜按摩球放鬆運動－前鋸肌
+  band_row: 'db43OS-4ruY', // Health e-University｜How to Do a Standing Row with Band
   barbell_curl: 'N5x5M1x1Gd0', // PureGym｜How To Do A Barbell Bicep Curl
   barbell_squat: 'rrJIyZGlK8c', // PureGym｜How To Do A Barbell Back Squat
   bulgarian_split_squat: 'Fmjj7wFJWRE', // The Active Life｜Bulgarian Split Squat with Dumbbells
