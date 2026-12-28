@@ -9,7 +9,7 @@ import { ymd, parseYmd, fmtSec, fmtW, num, fromUnit, toUnit, round1, alertDone, 
 
 export function SettingsTab() {
   const store = useStore();
-  const { settings, setSettings, bodyMetrics, addMetric, deleteMetric, markHealthSent, logs, exercises, routines, replaceAll, resetAll } = store;
+  const { settings, setSettings, bodyMetrics, soreness, addMetric, deleteMetric, markHealthSent, logs, exercises, routines, replaceAll, resetAll } = store;
   const { confirm, notify } = useDialog();
   const unit = settings.unit;
   const fileRef = useRef();
@@ -18,7 +18,7 @@ export function SettingsTab() {
 
   const [persisted, setPersisted] = useState(null);
   useEffect(() => { requestPersist().then(setPersisted); }, []);
-  const json = () => backupJson({ exercises, routines, logs, bodyMetrics, settings });
+  const json = () => backupJson({ exercises, routines, logs, bodyMetrics, soreness, settings });
   const markBackup = () => setSettings({ lastBackupAt: Date.now(), backupSnoozeUntil: null });
 
   const exportFile = async () => {
@@ -60,7 +60,7 @@ export function SettingsTab() {
   const icloud = settings.icloud;
   const setICloud = (p) => setSettings((s) => ({ icloud: { ...s.icloud, ...p } }));
   const icloudNow = async () => {
-    const ok = await runICloudBackup({ exercises, routines, logs, bodyMetrics, settings }, icloud.shortcut);
+    const ok = await runICloudBackup({ exercises, routines, logs, bodyMetrics, soreness, settings }, icloud.shortcut);
     if (ok) { markBackup(); setICloud({ lastAt: Date.now() }); }
     else notify('無法複製資料，請改用「匯出 JSON」', 'err');
   };
@@ -171,6 +171,7 @@ export function SettingsTab() {
           </div>
           <Toggle checked={settings.levels !== false} onChange={(v) => setSettings({ levels: v })} label="等級與經驗值" hint="首頁等級卡、每週任務與升級畫面；關掉不影響紀錄" />
           <Toggle checked={settings.askReadiness !== false} onChange={(v) => setSettings({ askReadiness: v })} label="開始訓練前檢查狀態" hint="睡眠、精神、痠痛各 1～5 分，狀態差時建議減量" />
+          <Toggle checked={settings.askSore !== false} onChange={(v) => setSettings({ askSore: v })} label="練完隔天問痠痛" hint="很痠的部位下次先不加重，會痛的會提醒你跳過" />
           <Toggle checked={settings.askRpe} onChange={(v) => setSettings({ askRpe: v })} label="完成一組後詢問 RPE" hint="自覺強度 6~10，可略過；也能點組號再補" />
           <Toggle checked={settings.sound} onChange={(v) => setSettings({ sound: v })} label="提示音效" hint="休息結束與計時結束時響鈴" />
           <Toggle checked={settings.vibrate} onChange={(v) => setSettings({ vibrate: v })} label="震動" hint="iPhone Safari 不支援網頁震動" />

@@ -73,6 +73,8 @@ fitlog/
 │  ├─ video.jsx         動作示範影片（App 內播放）
 │  ├─ level.js          等級系統的計算規則
 │  ├─ levelui.jsx       等級卡、詳細頁、升級畫面
+│  ├─ sore.js           隔天痠痛的規則
+│  ├─ soreui.jsx        痠痛的填寫、紀錄與提醒畫面
 │  ├─ videos.js         每個動作挑好的 YouTube 影片
 │  ├─ update.jsx        檢查新版並自動更新
 │  ├─ music.js          循環訓練的內建背景節拍（Web Audio 合成）

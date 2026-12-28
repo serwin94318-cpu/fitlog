@@ -21,6 +21,8 @@ import {
 import { ReadinessSheet } from './readiness.jsx';
 import { VideoLink, RoutineVideos } from './video.jsx';
 import { LevelCard } from './levelui.jsx';
+import { SoreCard, SoreNote } from './soreui.jsx';
+import { soreNow, soreFor, holdIfSore } from './sore.js';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 import { MatchSheet, MatchCard } from './matches.jsx';
 
@@ -52,7 +54,7 @@ export const buildWorkout = (routine, settings, ctx = {}) => {
       const ex = exMap[x.exerciseId];
       const it = { ...makeItem(x.exerciseId, x.defaultSets, x.defaultRestSeconds, x.defaultDuration || null, x.targetReps || '', splitSides(ex)), ssNext: !!x.ssNext };
       if (x.autoWarmup && !routine.light && ex && ex.trackingType !== 'time') {
-        const sug = suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex), ex.assisted);
+        const sug = holdIfSore(suggestNext(lastRecord(logs, x.exerciseId)?.record, x.targetReps, exStep(ex), ex.assisted), soreFor(ex, ctx.sore || {}));
         const top = sug?.newW || 0;
         const ws = warmupSets(ctx.reduce ? reducedW(top, exStep(ex)) : top, ex, settings.barWeight ?? 20);
         if (ws.length) it.sets = [...warmRows(ws, settings.unit), ...it.sets];
@@ -117,13 +119,13 @@ export function WorkoutTab() {
     const mp = matchPhase(settings.matches);
     const matchWeek = mp && ['day', 'taper', 'week'].includes(mp.phase) ? mp : null;
     if (settings.askReadiness !== false || matchWeek) return setReady({ routine, match: matchWeek, ask: settings.askReadiness !== false });
-    setActive(buildWorkout(routine, settings, { logs, exercises }));
+    setActive(buildWorkout(routine, settings, { logs, exercises, sore: soreNow(store.soreness) }));
   };
   const [ready, setReady] = useState(null); // { routine, match, ask }
   const [matchOpen, setMatchOpen] = useState(false);
   const startWithReadiness = (r, reduce, skipLegs) => {
     if (ready.routine?.light) { reduce = false; skipLegs = false; } // 固定輕量的課表（賽前啟動）照原樣做
-    const w = buildWorkout(ready.routine, settings, { logs, exercises, reduce });
+    const w = buildWorkout(ready.routine, settings, { logs, exercises, reduce, sore: soreNow(store.soreness) });
     if (skipLegs) {
       const n = w.items.length;
       w.items = w.items.filter((it) => !isLegExercise(exercises.find((e) => e.id === it.exerciseId)));
@@ -203,6 +205,7 @@ export function WorkoutTab() {
         </div>
       )}
 
+      <SoreCard />
       <LevelCard />
 
       {/* 本週概況 */}
@@ -485,15 +488,30 @@ export function ActiveWorkout() {
   const [rpeAsk, setRpeAsk] = useState(null); // setId
 
   // 漸進超負荷建議（編輯舊紀錄時不顯示）
+  // 隔天痠痛：很痠的部位先不加重，會痛的提醒跳過（補登與編輯舊紀錄時不看；固定輕量只提醒會痛的）
+  const soreMap = useMemo(() => {
+    const m = {};
+    if (active.edit || active.backfill) return m;
+    const st = soreNow(store.soreness);
+    active.items.forEach((it) => { const so = soreFor(exMap[it.exerciseId], st); if (so && !(active.light && so.level < 3)) m[it.key] = so; });
+    return m;
+  }, [active.items, active.edit, active.backfill, active.light, exMap, store.soreness]);
+  // 少做 1 組：拿掉最後一個還沒做的正式組（分左右就拿掉一對）；至少留 1 組
+  const canLess = (it) => { const w = it.sets.filter((s) => !s.isWarmup); return !it.sorecut && countSets(w) > 1 && !w[w.length - 1].completed && !(w[w.length - 1].side === 'R' && w[w.length - 2]?.completed); };
+  const lessSet = (it) => updItem(it.key, (x) => {
+    const w = x.sets.filter((s) => !s.isWarmup), n = w[w.length - 1].side === 'R' && w[w.length - 2]?.side === 'L' ? 2 : 1;
+    const drop = new Set(w.slice(-n).map((s) => s.id));
+    return { ...x, sorecut: true, sets: x.sets.filter((s) => !drop.has(s.id)) };
+  });
   const sugMap = useMemo(() => {
     const m = {};
     if (active.edit || active.light) return m;
     active.items.forEach((it) => {
       const ex = exMap[it.exerciseId];
-      if (ex && ex.trackingType !== 'time') m[it.key] = suggestNext(prevMap[it.exerciseId]?.record, it.targetReps, exStep(ex), ex.assisted);
+      if (ex && ex.trackingType !== 'time') m[it.key] = holdIfSore(suggestNext(prevMap[it.exerciseId]?.record, it.targetReps, exStep(ex), ex.assisted), soreMap[it.key]);
     });
     return m;
-  }, [active.items, active.edit, active.light, exMap, prevMap]);
+  }, [active.items, active.edit, active.light, exMap, prevMap, soreMap]);
   // 計時動作的秒數：固定輕量的課表照課表設定，其他用上次的
   const durOf = (it, p) => (active.light && it.defaultDuration) || p?.duration || it.defaultDuration || 30;
   // 某一組沒填時要用的數值：正式組優先用建議值，否則用上次
@@ -765,6 +783,7 @@ export function ActiveWorkout() {
                       </span>
                     </div>
                   )}
+                  <SoreNote so={soreMap[it.key]} onLess={soreMap[it.key]?.level === 2 && !active.reduced && canLess(it) ? () => lessSet(it) : null} />
                 </div>
                 <button className="icon-btn -mr-1" onClick={() => setItemMenu(it)} aria-label="動作選項"><MoreHorizontal size={22} /></button>
               </div>

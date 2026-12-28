@@ -1,11 +1,12 @@
 import { ymd } from './lib.js';
+import { DATA_VERSION } from './store.jsx';
 
 export const BACKUP_REMIND_DAYS = 30;
 const DAY = 86400000;
 
 export const backupJson = (d) => JSON.stringify({
-  app: 'fitlog', version: 1, exportedAt: new Date().toISOString(),
-  exercises: d.exercises, routines: d.routines, logs: d.logs, bodyMetrics: d.bodyMetrics, settings: d.settings,
+  app: 'fitlog', version: 1, dataVersion: DATA_VERSION, exportedAt: new Date().toISOString(),
+  exercises: d.exercises, routines: d.routines, logs: d.logs, bodyMetrics: d.bodyMetrics, soreness: d.soreness || [], settings: d.settings,
 }, null, 2);
 export const backupName = () => `fitlog-backup-${ymd()}.json`;
 

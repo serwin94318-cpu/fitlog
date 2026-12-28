@@ -7,6 +7,7 @@ import { BackfillSetup } from './backfill.jsx';
 import { logToWorkout } from './workout.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 import { MuscleMap } from './musclemap.jsx';
+import { SoreHistory } from './soreui.jsx';
 import { ymd, parseYmd, hm, fmtDur, setText, countSets, logVolume, fmtW, round1, toUnit, setLetter, setLetterColor, readinessScore, isSport, logLoad, SRPE_HINT } from './lib.js';
 
 export function HistoryTab() {
@@ -151,6 +152,7 @@ export function HistoryTab() {
       {sport && <SportSheet log={sport.log} initialDate={sel} onClose={() => setSport(null)} />}
 
       {logs.length > 0 && <div className="mt-6"><LoadCard logs={logs} matches={settings.matches} /></div>}
+      {logs.length > 0 && <SoreHistory />}
       {logs.length > 0 && <div className="mt-3"><MuscleMap logs={logs} exercises={exercises} /></div>}
       {logs.length > 0 && <div className="mt-3"><WeeklyTrend logs={logs} unit={unit} /></div>}
     </div>

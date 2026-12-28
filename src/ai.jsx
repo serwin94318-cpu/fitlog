@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { Copy, ExternalLink, Sparkles, CalendarDays } from 'lucide-react';
 import { useStore, DEFAULT_AI } from './store.jsx';
+import { soreText } from './sore.js';
 import { Sheet, Chip, Segmented, useDialog, Empty } from './ui.jsx';
 import {
   ymd, round1, toUnit, fmtW, fmtSec, fmtDur, logVolume, e1rm, suggestNext, sugLabel, exStep, exEquip, EQUIPMENT, SIDE_LABEL,
@@ -72,6 +73,13 @@ export function buildAiPrompt(d, opt, now = Date.now()) {
   // ---- 訓練日期 ----
   L.push('', '== 每次訓練 ==');
   logs.forEach((l) => L.push(`${md(l.startedAt)}（${WD[new Date(l.startedAt).getDay()]}）${l.routineName}，${Math.round((l.durationSeconds || 0) / 60)} 分${isSport(l) ? `，強度 ${l.sport?.rpe}${l.sport?.note ? `，${l.sport.note}` : ''}` : logRpe(l) ? `，整體強度 ${logRpe(l)}` : ''}，負荷 ${logLoad(l).load}${l.readiness ? `，訓練前狀態 ${readinessScore(l.readiness)}/15（睡眠 ${l.readiness.sleep}、精神 ${l.readiness.energy}、痠痛 ${l.readiness.soreness}；5 分最好）` : ''}`));
+
+  // ---- 隔天痠痛 ----
+  const so = (d.soreness || []).filter((s) => s.date >= ymd(new Date(from)) && s.date <= ymd(new Date(now))).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (so.length) {
+    L.push('', '== 痠痛紀錄（通常是練完隔天填的）==');
+    so.forEach((s) => L.push(`${s.date.slice(5).replace('-', '/')}：${soreText(s.v)}`));
+  }
 
   // ---- 比賽 ----
   const ms = (d.settings.matches || []).filter((m) => m.date >= ymd(new Date(from)) && m.date <= ymd(new Date(now + 28 * DAY))).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -186,7 +194,7 @@ export function AiSheet({ open, onClose }) {
   const toggle = (id) => save((a) => ({ topics: a.topics.includes(id) ? a.topics.filter((x) => x !== id) : [...a.topics, id] }));
 
   const text = useMemo(() => (open ? buildAiPrompt(store, ai) : null),
-    [open, store.logs, store.exercises, store.routines, store.bodyMetrics, settings.unit, ai.weeks, ai.topics.join(), ai.note]); // eslint-disable-line
+    [open, store.logs, store.exercises, store.routines, store.bodyMetrics, store.soreness, settings.unit, ai.weeks, ai.topics.join(), ai.note]); // eslint-disable-line
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); notify('已複製！打開 Claude 貼上送出就好'); }

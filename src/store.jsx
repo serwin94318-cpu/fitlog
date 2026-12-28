@@ -295,7 +295,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const DATA_VERSION = 25;
+export const DATA_VERSION = 26; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -456,6 +456,7 @@ export const freshData = () => ({
   routines: SEED_ROUTINES,
   logs: [],
   bodyMetrics: [],
+  soreness: [],
   settings: { ...DEFAULT_SETTINGS },
 });
 
@@ -465,12 +466,13 @@ export const normalize = (d) => ({
   routines: Array.isArray(d.routines) ? d.routines : [],
   logs: Array.isArray(d.logs) ? d.logs : [],
   bodyMetrics: Array.isArray(d.bodyMetrics) ? d.bodyMetrics : [],
+  soreness: Array.isArray(d.soreness) ? d.soreness.filter((s) => s?.date && s.v) : [],
   settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), hiit: { ...DEFAULT_HIIT, ...(d.settings?.hiit || {}) }, health: { ...DEFAULT_HEALTH, ...(d.settings?.health || {}) }, icloud: { ...DEFAULT_ICLOUD, ...(d.settings?.icloud || {}) }, ai: { ...DEFAULT_AI, ...(d.settings?.ai || {}) } },
 });
 
 // 舊資料升級：換成新版預設動作/課表，但保留使用者自訂的與用過的
 export function migrate(d) {
-  const v = d.version || 1;
+  const v = d.dataVersion || d.version || 1; // 備份檔的 version 固定是 1，真正的資料版本在 dataVersion
   if (v >= DATA_VERSION) return normalize(d);
   const n = normalize(d);
   const usedNames = new Set(n.logs.map((l) => l.routineName));
@@ -590,6 +592,8 @@ export function StoreProvider({ children }) {
 
     addMetric: (m) => patch((d) => ({ bodyMetrics: [...d.bodyMetrics.filter((x) => x.date !== m.date), m].sort((a, b) => (a.date < b.date ? 1 : -1)) })),
     markHealthSent: (ids) => patch((d) => ({ bodyMetrics: d.bodyMetrics.map((m) => (ids.includes(m.id) ? { ...m, healthSentAt: Date.now() } : m)) })),
+    saveSoreness: (s) => patch((d) => ({ soreness: [...d.soreness.filter((x) => x.date !== s.date), s].sort((a, b) => (a.date < b.date ? 1 : -1)) })),
+    deleteSoreness: (date) => patch((d) => ({ soreness: d.soreness.filter((x) => x.date !== date) })),
     deleteMetric: (id) => patch((d) => ({ bodyMetrics: d.bodyMetrics.filter((m) => m.id !== id) })),
   }), [data, active, hiit, patch]);
 
