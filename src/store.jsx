@@ -10,7 +10,23 @@ const UNILATERAL_IDS = ['side_lying_db_ir', 'bulgarian_split_squat', 'single_arm
 const SPLIT_IDS = ['side_lying_db_ir', 'single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation', 'hand_gripper'];
 // 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
 const ASSISTED_IDS = ['pull_up'];
+// v29（使用者要求）：健身房 Day A / Day B 的動作備註，每次訓練都會顯示；使用者自己寫過的不蓋掉
+const GYM_NOTES = {
+  barbell_squat: '腳與肩同寬、腳尖微微朝外。吸氣繃緊肚子再蹲，膝蓋對準腳尖、腳跟踩穩。手握寬一點，肩膀比較不會卡。',
+  bulgarian_split_squat: '後腳背放椅子上，重心放前腳。直直往下蹲，前腳跟踩穩、膝蓋不要往內夾；想多練臀，上身微微前傾。',
+  seated_cable_row: '先把肩胛往後夾，再用手肘往後拉到肚子旁，停 1 秒。不要聳肩、不要靠身體往後甩，放回去要慢。',
+  single_arm_db_bench: '肩胛往後夾、貼住椅子。手肘離身體約 45 度，不要打到跟肩膀一樣高；繃緊肚子，身體不要被啞鈴帶歪。',
+  barbell_curl: '手肘固定在身體兩側，不要往前跑，身體不要前後晃。放下 2～3 秒；手腕不舒服就改用 W 槓。',
+  standing_calf_raise: '踮到最高停 1 秒，再慢慢放到最低。膝蓋打直但不要鎖死，不要用彈的。',
+  barbell_lunge: '步伐跨大一點，後膝往下、快碰到地就起來。前膝對準腳尖，身體保持直立；站不穩就改拿啞鈴。',
+  pull_up: '先把肩膀往下壓，再用手肘往下拉，胸口靠近握把。放下 2～3 秒，手臂伸直但肩膀不要整個鬆掉。輔助重量越少越強。',
+  seated_sa_db_ohp: '手肘在身體前面一點，不要往兩側打開。往上推時不要聳肩、不要拱腰。右肩夾痛就減重，或先跳過。',
+  db_romanian_deadlift: '膝蓋微彎固定，屁股往後推，啞鈴貼著腿往下。腿後側有拉緊感就停，背全程打平，再夾臀站直。',
+  cable_face_pull: '繩索拉到眼睛高度，手肘往外、往後，最後拳頭朝後轉，停 1 秒。重量輕一點，感覺在肩膀後側，不要聳肩。',
+  cable_woodchop: '手臂幾乎不出力，用腰腹帶著轉，後腳跟跟著轉起來。回程放慢，不要被重量拉回去。',
+};
 const E = (id, name, category, trackingType, targetMuscle) => ({
+  ...(GYM_NOTES[id] ? { note: GYM_NOTES[id] } : {}),
   id, name, category, trackingType, targetMuscle, builtin: true, ...(UNILATERAL_IDS.includes(id) ? { unilateral: true } : {}), ...(SPLIT_IDS.includes(id) ? { splitSides: true } : {}),
   ...(ASSISTED_IDS.includes(id) ? { assisted: true, equipment: 'machine' } : {}),
 });
@@ -314,7 +330,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 28; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 29; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -333,6 +349,7 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+const upgradeV29 = (n) => ({ ...n, exercises: n.exercises.map((e) => (GYM_NOTES[e.id] && !e.note?.trim() ? { ...e, note: GYM_NOTES[e.id] } : e)) });
 // v28（使用者提供影片截圖）：圓肩改善課表的啞鈴動作其實是下側手內旋，把 v27 猜的側臥外旋原位換掉；其他課表的外旋不動
 function upgradeV28(n) {
   return { ...n, routines: n.routines.map((r) => (r.id === 'rt_shoulder_posture' && !r.exercises.some((e) => e.exerciseId === 'side_lying_db_ir')
@@ -549,6 +566,7 @@ export function migrate(d) {
   if (v < 24) res = upgradeV24(res);
   if (v < 25) res = upgradeV25(res);
   if (v < 28) res = upgradeV28(res);
+  if (v < 29) res = upgradeV29(res);
   return res;
 }
 
