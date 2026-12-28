@@ -7,6 +7,7 @@ import { cx, Sheet } from './ui.jsx';
 
 // 預設動作的搜尋關鍵字；常見動作用中文，冷門的用英文比較搜得到對的影片
 const QUERY = {
+  side_lying_db_ir: 'side lying dumbbell shoulder internal rotation how to',
   pec_minor_release: '胸小肌 放鬆 按摩球', serratus_release: '前鋸肌 放鬆 按摩球', band_row: 'standing resistance band row how to',
   barbell_curl: '槓鈴二頭彎舉 教學', barbell_squat: '槓鈴深蹲 教學', bulgarian_split_squat: '啞鈴 保加利亞分腿蹲 教學',
   seated_cable_row: '坐姿划船 教學', single_arm_db_bench: 'single arm dumbbell bench press how to', standing_calf_raise: 'standing barbell calf raise how to',
@@ -47,6 +48,11 @@ export function parseVideo(text) {
 const safe = (v) => (v && /^https?:\/\//i.test(v) ? v : null);
 // 從 YouTube 網址取出影片編號（一般網址、youtu.be、Shorts、embed）
 export const youtubeId = (url) => (url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/)?.[1] || null;
+// 網址裡的開始時間：t=376、t=6m16s、start=376
+const startOf = (url) => {
+  const m = (url || '').match(/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?(?=&|#|$)/);
+  return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
+};
 // YouTube 內嵌要從 https 網站開才會播；Claude 的預覽、直接開檔案時改用外開
 const canEmbed = () => { try { return /^https?:$/.test(location.protocol) && window.top === window; } catch { return false; } };
 
@@ -54,14 +60,16 @@ const canEmbed = () => { try { return /^https?:$/.test(location.protocol) && win
 export function videoOf(ex) {
   if (!ex) return null;
   const own = safe(ex.video), search = searchUrl(ex);
-  const id = own ? youtubeId(own) : VIDEOS[ex.id] || null;
-  const url = own || (id ? `https://www.youtube.com/watch?v=${id}` : search);
-  return url ? { id, url, search, own: !!own } : null;
+  const [vid, at] = (VIDEOS[ex.id] || '').split('@'); // 「編號@秒數」= 從那一秒開始播
+  const id = own ? youtubeId(own) : vid || null;
+  const start = own ? startOf(own) : Number(at) || 0;
+  const url = own || (id ? `https://www.youtube.com/watch?v=${id}${start ? `&t=${start}s` : ''}` : search);
+  return url ? { id, start, url, search, own: !!own } : null;
 }
 
-const Frame = ({ id, title }) => (
+const Frame = ({ id, start, title }) => (
   <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black">
-    <iframe className="absolute inset-0 w-full h-full" title={title} src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`}
+    <iframe className="absolute inset-0 w-full h-full" title={title} src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0${start ? `&start=${start}` : ''}`}
       referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
   </div>
 );
@@ -101,7 +109,7 @@ export function VideoLink({ ex, onOpen, className, thumb }) {
               <div className="flex-1 min-w-0 truncate text-[17px] font-semibold">{ex.name}</div>
               <button className="icon-btn" onClick={() => setOpen(false)} aria-label="關閉影片"><X size={24} /></button>
             </div>
-            <Frame id={v.id} title={ex.name} />
+            <Frame id={v.id} start={v.start} title={ex.name} />
             {ex.note && <p className="mt-3 text-[14px] leading-relaxed text-amber-200">{ex.note}</p>}
             <Out v={v} />
           </div>
@@ -126,7 +134,7 @@ export function VideoButtons({ ex }) {
   const big = <Thumb id={v.id} icon={56} className="w-full aspect-video rounded-xl" />;
   return (
     <div className="mt-3">
-      {play ? <Frame id={v.id} title={ex.name} />
+      {play ? <Frame id={v.id} start={v.start} title={ex.name} />
         : canEmbed() ? <button id="video-play" type="button" className="block w-full" onClick={() => setPlay(true)} aria-label={`播放示範：${ex.name}`}>{big}</button>
           : <a id="video-play" className="block" href={v.url} target="_blank" rel="noopener noreferrer" aria-label={`播放示範：${ex.name}`}>{big}</a>}
       <Out v={v} />

@@ -4,10 +4,10 @@ import { runICloudBackup } from './backup.js';
 
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
-const UNILATERAL_IDS = ['bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
+const UNILATERAL_IDS = ['side_lying_db_ir', 'bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
   'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation', 'sa_db_row', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_woodchop', 'hand_gripper'];
 // 單側的手臂動作：預設每組分左、右記錄（持拍手和非持拍手常常不一樣強）
-const SPLIT_IDS = ['single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation', 'hand_gripper'];
+const SPLIT_IDS = ['side_lying_db_ir', 'single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation', 'hand_gripper'];
 // 用輔助機做的預設動作：記的重量是機器幫忙的重量，越小越強
 const ASSISTED_IDS = ['pull_up'];
 const E = (id, name, category, trackingType, targetMuscle) => ({
@@ -115,6 +115,7 @@ export const SEED_EXERCISES = [
   // v24（使用者要求）：羽球手臂與小臂專項加握力器
   // v27：肱骨前移與圓肩改善
   { ...E('pec_minor_release', '胸小肌放鬆與伸展', '伸展', 'time', '胸部'), note: '用按摩球或手指，壓在鎖骨下方、靠近肩膀的肉上，慢慢呼吸。力道到痠就好；手麻或刺痛就換位置。' },
+  { ...E('side_lying_db_ir', '側躺啞鈴內旋（下側手）', '重訓', 'weight_reps', '肩袖（肩胛下肌）'), step: 1, note: '1～2 kg 開始。側躺、頭墊高，下面那隻手拿啞鈴，手肘彎 90 度撐在地上，另一手扶住上臂。啞鈴慢慢往頭的方向放低，再轉回前臂直立。全程放慢，肩膀不要往前頂。' },
   { ...E('serratus_release', '前鋸肌放鬆與伸展', '伸展', 'time', '前鋸肌'), note: '用按摩球或手掌，放在腋下往下的側邊肋骨上，輕輕慢慢推，配合呼吸。這裡肉薄，不要用力壓骨頭。' },
   { ...E('band_row', '彈力帶划船（後拉）', '重訓', 'weight_reps', '上背/背部'), equipment: 'band', note: '彈力帶固定在與手肘同高的地方，手肘貼著身體往後拉，肩胛往後夾停 1 秒，再慢慢放。不要聳肩，手肘不要拉到身體後面太多。' },
   { ...E('hand_gripper', '握力器', '重訓', 'weight_reps', '前臂/握力'), equipment: 'machine', note: '快速握到底、停 1～2 秒，再慢慢放開 2～3 秒，手腕保持打直。可調式就填刻度的公斤數；固定磅數的 kg 留空，只記次數。手肘內外側會痛就先停。' },
@@ -208,7 +209,7 @@ export const SEED_ROUTINES = [
     ['pec_minor_release', 2, 10, { duration: 60, target: '左右各 30 秒' }],
     ['cross_body_stretch', 2, 10, { duration: 60, target: '後三角肌 · 左右各 30 秒' }],
     ['serratus_release', 2, 10, { duration: 60, target: '左右各 30 秒' }],
-    ['side_lying_db_er', 2, 45, { target: '每邊 10 下' }],
+    ['side_lying_db_ir', 2, 45, { target: '每邊 10 下 · 慢慢做' }],
     ['band_row', 3, 45, { target: '8~12 下' }],
     ['band_external_rotation', 3, 30, { target: '每邊 8~12 下' }],
   ]) },
@@ -263,7 +264,8 @@ export const SEED_ROUTINES = [
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
   // 課表會用到的舊動作也列進來：使用者刪掉過的話要補回，不然課表會缺動作
-  27: { exercises: ['pec_minor_release', 'serratus_release', 'band_row', 'dead_bug', 'cat_cow', 'cross_body_stretch', 'side_lying_db_er', 'band_external_rotation'], routines: ['rt_shoulder_posture'] },
+  28: { exercises: ['side_lying_db_ir'], routines: [] },
+  27: { exercises: ['pec_minor_release', 'serratus_release', 'band_row', 'dead_bug', 'cat_cow', 'cross_body_stretch', 'band_external_rotation'], routines: ['rt_shoulder_posture'] },
   25: { exercises: ['lying_leg_curl'], routines: [] },
   24: { exercises: ['hand_gripper'], routines: [] },
   23: { exercises: ['bed_chest_open', 'cross_body_stretch_r', 'bed_ir_r', 'thread_needle_r', 'open_book', 'bed_hand_back_r'], routines: ['rt_shoulder_bed'] },
@@ -312,7 +314,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 27; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 28; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -331,6 +333,11 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v28（使用者提供影片截圖）：圓肩改善課表的啞鈴動作其實是下側手內旋，把 v27 猜的側臥外旋原位換掉；其他課表的外旋不動
+function upgradeV28(n) {
+  return { ...n, routines: n.routines.map((r) => (r.id === 'rt_shoulder_posture' && !r.exercises.some((e) => e.exerciseId === 'side_lying_db_ir')
+    ? { ...r, exercises: r.exercises.map((e) => (e.exerciseId === 'side_lying_db_er' ? { ...e, exerciseId: 'side_lying_db_ir', targetReps: e.targetReps === '每邊 10 下' ? '每邊 10 下 · 慢慢做' : e.targetReps } : e)) } : r)) };
+}
 // v25（使用者要求）：學校健身房只有趴姿腿後勾，課表裡的坐姿腿後勾原位換成趴姿，組數、次數、休息照舊；坐姿的動作與紀錄保留
 function upgradeV25(n) {
   return { ...n, routines: n.routines.map((r) => (r.exercises.some((e) => e.exerciseId === 'seated_leg_curl') && !r.exercises.some((e) => e.exerciseId === 'lying_leg_curl')
@@ -541,6 +548,7 @@ export function migrate(d) {
   if (v < 23) res = upgradeV23(res);
   if (v < 24) res = upgradeV24(res);
   if (v < 25) res = upgradeV25(res);
+  if (v < 28) res = upgradeV28(res);
   return res;
 }
 
