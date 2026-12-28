@@ -10,6 +10,7 @@ import { SettingsTab } from './settings.jsx';
 import { HiitPlayer } from './hiit.jsx';
 import { requestPersist } from './backup.js';
 import { UpdateBar } from './update.jsx';
+import { LevelUpWatcher } from './levelui.jsx';
 
 const TABS = [
   { id: 'workout', label: '訓練', icon: Dumbbell, C: WorkoutTab },
@@ -41,6 +42,7 @@ function App() {
       </nav>
       {active && <ActiveWorkout />}
       {hiit && <HiitPlayer />}
+      <LevelUpWatcher />
       <UpdateBar busy={!!active || !!hiit} />
     </>
   );

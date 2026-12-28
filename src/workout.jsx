@@ -20,6 +20,7 @@ import {
 } from './lib.js';
 import { ReadinessSheet } from './readiness.jsx';
 import { VideoLink, RoutineVideos } from './video.jsx';
+import { LevelCard } from './levelui.jsx';
 import { SportSheet, LoadCard, SportIcon } from './sport.jsx';
 import { MatchSheet, MatchCard } from './matches.jsx';
 
@@ -201,6 +202,8 @@ export function WorkoutTab() {
           </div>
         </div>
       )}
+
+      <LevelCard />
 
       {/* 本週概況 */}
       <div className="card p-4 mt-4">

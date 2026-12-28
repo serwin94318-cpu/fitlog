@@ -169,6 +169,7 @@ export function SettingsTab() {
             <div><div className="text-[16px]">每週目標</div><div className="text-[13px] text-muted">每週要練幾天；設 0 關閉</div></div>
             <Stepper value={settings.weeklyGoal ?? 2} step={1} min={0} max={7} fmt={(v) => (v ? `${v} 天` : '關閉')} onChange={(v) => setSettings({ weeklyGoal: v })} label="每週目標" />
           </div>
+          <Toggle checked={settings.levels !== false} onChange={(v) => setSettings({ levels: v })} label="等級與經驗值" hint="首頁等級卡、每週任務與升級畫面；關掉不影響紀錄" />
           <Toggle checked={settings.askReadiness !== false} onChange={(v) => setSettings({ askReadiness: v })} label="開始訓練前檢查狀態" hint="睡眠、精神、痠痛各 1～5 分，狀態差時建議減量" />
           <Toggle checked={settings.askRpe} onChange={(v) => setSettings({ askRpe: v })} label="完成一組後詢問 RPE" hint="自覺強度 6~10，可略過；也能點組號再補" />
           <Toggle checked={settings.sound} onChange={(v) => setSettings({ sound: v })} label="提示音效" hint="休息結束與計時結束時響鈴" />

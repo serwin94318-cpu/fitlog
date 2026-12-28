@@ -370,7 +370,7 @@ export function readinessAdvice(r) {
 }
 
 // ---------- 每週目標與連續週數 ----------
-const mondayYmd = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); };
+export const mondayYmd = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); };
 // 以「訓練天數」計算（同一天練兩次算一天）
 // 每週目標只算訓練：羽球不算，只有伸展動作的紀錄（例如打完球伸展）也不算；首頁本週日曆也用同一套
 export const stretchIdsOf = (exercises = []) => new Set(exercises.filter((e) => e.category === '伸展').map((e) => e.id));

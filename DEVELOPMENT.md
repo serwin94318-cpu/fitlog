@@ -71,6 +71,8 @@ fitlog/
 │  ├─ settings.jsx      設定、備份、Apple 健康、iCloud
 │  ├─ hiit.jsx          HIIT 計時器（含 30 秒提示、音樂選項）
 │  ├─ video.jsx         動作示範影片（App 內播放）
+│  ├─ level.js          等級系統的計算規則
+│  ├─ levelui.jsx       等級卡、詳細頁、升級畫面
 │  ├─ videos.js         每個動作挑好的 YouTube 影片
 │  ├─ update.jsx        檢查新版並自動更新
 │  ├─ music.js          循環訓練的內建背景節拍（Web Audio 合成）
