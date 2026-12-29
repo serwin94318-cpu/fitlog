@@ -1,5 +1,9 @@
 // 每個預設動作的示範影片（YouTube 影片編號）。都確認過影片還在、允許嵌入播放；新增預設動作時要補一筆。
 export const VIDEOS = {
+  bird_dog: 'xEDnlOxeJH4', // Hinge Health｜How to Do the Bird Dog Exercise: A Guide from Physical Therapists
+  side_plank_l: 'XeN4pEZZJNI', // Well+Good｜How To Do A Side Plank | The Right Way
+  side_plank_r: 'XeN4pEZZJNI',
+  bear_hold: 'XqH46t5TD98', // Well+Good｜How To Do A Bear Plank with Traci Copeland | The Right Way
   // 使用者提供的影片，編號後面的 @ 是開始秒數（06:16、05:11、05:32）
   side_lying_db_ir: 'LIxZfkVYz04@376', // shuaisoserious｜我成功纠正了31年的"圆肩驼背"
   pec_minor_release: 'LIxZfkVYz04@311',

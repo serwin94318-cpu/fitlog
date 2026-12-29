@@ -7,6 +7,7 @@ import { cx, Sheet } from './ui.jsx';
 
 // 預設動作的搜尋關鍵字；常見動作用中文，冷門的用英文比較搜得到對的影片
 const QUERY = {
+  bird_dog: '鳥狗式 教學', side_plank_l: '側棒式 教學', side_plank_r: '側棒式 教學', bear_hold: 'bear plank hold how to',
   side_lying_db_ir: 'side lying dumbbell shoulder internal rotation how to',
   pec_minor_release: '胸小肌 放鬆 按摩球', serratus_release: '前鋸肌 放鬆 按摩球', band_row: 'standing resistance band row how to',
   barbell_curl: '槓鈴二頭彎舉 教學', barbell_squat: '槓鈴深蹲 教學', bulgarian_split_squat: '啞鈴 保加利亞分腿蹲 教學',

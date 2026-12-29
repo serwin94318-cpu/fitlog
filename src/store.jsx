@@ -12,6 +12,7 @@ const SPLIT_IDS = ['side_lying_db_ir', 'single_arm_db_bench', 'seated_sa_db_ohp'
 const ASSISTED_IDS = ['pull_up'];
 // v29（使用者要求）：健身房 Day A / Day B 的動作備註，每次訓練都會顯示；使用者自己寫過的不蓋掉
 const GYM_NOTES = {
+  dead_bug: '下背全程貼住地板，肚子繃緊。對側的手和腳慢慢放低、吐氣，再收回換邊。下背快要拱起來就不要再放低；右手過頭會卡就放到不卡的高度。',
   barbell_squat: '腳與肩同寬、腳尖微微朝外。吸氣繃緊肚子再蹲，膝蓋對準腳尖、腳跟踩穩。手握寬一點，肩膀比較不會卡。',
   bulgarian_split_squat: '後腳背放椅子上，重心放前腳。直直往下蹲，前腳跟踩穩、膝蓋不要往內夾；想多練臀，上身微微前傾。',
   seated_cable_row: '先把肩胛往後夾，再用手肘往後拉到肚子旁，停 1 秒。不要聳肩、不要靠身體往後甩，放回去要慢。',
@@ -129,6 +130,11 @@ export const SEED_EXERCISES = [
   { ...E('thread_needle_r', '穿針式（右手穿過去）', '伸展', 'time', '後肩'), note: '四足跪姿，右手從左手下面穿過去，右肩和頭側輕輕放到床上，屁股留在膝蓋上方，感覺右肩後面和上背拉開。' },
   { ...E('bed_hand_back_r', '側躺摸背（右手）', '伸展', 'time', '後肩'), note: '躺左側、右手在上面，右手背貼著後腰，沿著脊椎慢慢往上滑，到緊就停住呼吸，再往上一點點。用右手自己的力氣，不要硬扯。' },
   // v24（使用者要求）：羽球手臂與小臂專項加握力器
+  // v30：居家核心穩定
+  { ...E('bird_dog', '鳥狗式 (Bird Dog)', '核心', 'time', '核心/臀部'), note: '四足跪姿，手在肩膀下、膝蓋在髖部下。對側的手和腳慢慢伸直，停 2～3 秒再換邊。腰不要塌、骨盆不要歪，腳不用抬太高。' },
+  { ...E('side_plank_l', '側棒式（左手撐）', '核心', 'time', '側腹'), note: '手肘在肩膀正下方，把地板推開、不要塌肩，身體成一直線。太吃力就膝蓋彎曲著地。' },
+  { ...E('side_plank_r', '側棒式（右手撐）', '核心', 'time', '側腹'), note: '先從膝蓋著地開始，手肘在肩膀正下方，把地板推開、不要塌肩。右肩前面會痛就停，跳過這一項。' },
+  { ...E('bear_hold', '熊式支撐', '核心', 'time', '核心'), note: '四足跪姿，膝蓋離地約 3～5 公分停住。背打平、雙手推地，正常呼吸不要憋氣。' },
   // v27：肱骨前移與圓肩改善
   { ...E('pec_minor_release', '胸小肌放鬆與伸展', '伸展', 'time', '胸部'), note: '用按摩球或手指，壓在鎖骨下方、靠近肩膀的肉上，慢慢呼吸。力道到痠就好；手麻或刺痛就換位置。' },
   { ...E('side_lying_db_ir', '側躺啞鈴內旋（下側手）', '重訓', 'weight_reps', '肩袖（肩胛下肌）'), step: 1, note: '1～2 kg 開始。側躺、頭墊高，下面那隻手拿啞鈴，手肘彎 90 度撐在地上，另一手扶住上臂。啞鈴慢慢往頭的方向放低，再轉回前臂直立。全程放慢，肩膀不要往前頂。' },
@@ -206,6 +212,15 @@ export const SEED_ROUTINES = [
       'bed_side_crunch_l', 'bed_side_crunch_r'].map((id) => [id, 1, 10, { duration: 45 }]),
     ['bed_clasped_glute_bridge', 1, 0, { duration: 45 }],
   ]),
+  // v30（使用者要求）：像死蟲式那種「軀幹不動、手腳動」的核心，10～15 分鐘、不用器材；全部計時，可以自動循環（合計 12 分 35 秒）
+  R('rt_home_core', '居家核心穩定（約 13 分鐘）', [
+    ['dead_bug', 3, 20, { duration: 40, target: '40 秒 · 左右輪流，慢慢做' }],
+    ['bird_dog', 3, 20, { duration: 40, target: '40 秒 · 左右輪流，每下停 2～3 秒' }],
+    ['side_plank_l', 2, 15, { duration: 25, target: '25 秒' }],
+    ['side_plank_r', 2, 15, { duration: 25, target: '25 秒 · 可以膝蓋著地' }],
+    ['bear_hold', 3, 25, { duration: 20, target: '20 秒' }],
+    ['bed_glute_bridge', 2, 20, { duration: 40, target: '40 秒 · 最高點停 1 秒' }],
+  ]),
   R('rt_bedtime_core', '睡前核心與助眠伸展', [
     ['plank', 2, 30, { duration: 60 }], ['dead_bug', 2, 30, { duration: 60 }], ['cat_cow', 1, 15, { duration: 60 }],
     ['hip_flexor_stretch', 2, 15, { duration: 60, target: '左右各 60 秒' }], ['child_pose', 1, 0, { duration: 90 }],
@@ -280,6 +295,7 @@ export const SEED_ROUTINES = [
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
   // 課表會用到的舊動作也列進來：使用者刪掉過的話要補回，不然課表會缺動作
+  30: { exercises: ['dead_bug', 'bird_dog', 'side_plank_l', 'side_plank_r', 'bear_hold', 'bed_glute_bridge'], routines: ['rt_home_core'] },
   28: { exercises: ['side_lying_db_ir'], routines: [] },
   27: { exercises: ['pec_minor_release', 'serratus_release', 'band_row', 'dead_bug', 'cat_cow', 'cross_body_stretch', 'band_external_rotation'], routines: ['rt_shoulder_posture'] },
   25: { exercises: ['lying_leg_curl'], routines: [] },
@@ -330,7 +346,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 29; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 30; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -349,6 +365,8 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v30：死蟲式補上備註（空白才補；不重跑 v29，免得把使用者刪掉的備註加回來）
+const upgradeV30 = (n) => ({ ...n, exercises: n.exercises.map((e) => (e.id === 'dead_bug' && !e.note?.trim() ? { ...e, note: GYM_NOTES.dead_bug } : e)) });
 const upgradeV29 = (n) => ({ ...n, exercises: n.exercises.map((e) => (GYM_NOTES[e.id] && !e.note?.trim() ? { ...e, note: GYM_NOTES[e.id] } : e)) });
 // v28（使用者提供影片截圖）：圓肩改善課表的啞鈴動作其實是下側手內旋，把 v27 猜的側臥外旋原位換掉；其他課表的外旋不動
 function upgradeV28(n) {
@@ -567,6 +585,7 @@ export function migrate(d) {
   if (v < 25) res = upgradeV25(res);
   if (v < 28) res = upgradeV28(res);
   if (v < 29) res = upgradeV29(res);
+  if (v < 30) res = upgradeV30(res);
   return res;
 }
 
