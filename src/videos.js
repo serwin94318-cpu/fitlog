@@ -1,5 +1,12 @@
 // 每個預設動作的示範影片（YouTube 影片編號）。都確認過影片還在、允許嵌入播放；新增預設動作時要補一筆。
 export const VIDEOS = {
+  // 使用者提供：飞特那斯（Fitness Center）｜2分钟学会下摸背受限训练，办公族必练（2:01）
+  prone_shoulder_ext: 'MNJZYh2qrwM@49',
+  band_upper_trap_stretch: 'MNJZYh2qrwM@79',
+  roller_thoracic_ext: 'MNJZYh2qrwM@96',
+  // 「課表/動作」= 只有在這張課表裡才播這支；同一個動作在別張課表照舊
+  'rt_shoulder_thoracic/side_lying_db_er': 'MNJZYh2qrwM@64',
+  'rt_shoulder_thoracic/side_lying_db_ir': 'MNJZYh2qrwM@106',
   bird_dog: 'xEDnlOxeJH4', // Hinge Health｜How to Do the Bird Dog Exercise: A Guide from Physical Therapists
   side_plank_l: 'XeN4pEZZJNI', // Well+Good｜How To Do A Side Plank | The Right Way
   side_plank_r: 'XeN4pEZZJNI',

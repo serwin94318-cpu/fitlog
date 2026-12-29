@@ -130,6 +130,10 @@ export const SEED_EXERCISES = [
   { ...E('thread_needle_r', '穿針式（右手穿過去）', '伸展', 'time', '後肩'), note: '四足跪姿，右手從左手下面穿過去，右肩和頭側輕輕放到床上，屁股留在膝蓋上方，感覺右肩後面和上背拉開。' },
   { ...E('bed_hand_back_r', '側躺摸背（右手）', '伸展', 'time', '後肩'), note: '躺左側、右手在上面，右手背貼著後腰，沿著脊椎慢慢往上滑，到緊就停住呼吸，再往上一點點。用右手自己的力氣，不要硬扯。' },
   // v24（使用者要求）：羽球手臂與小臂專項加握力器
+  // v31：下摸背改善
+  { ...E('prone_shoulder_ext', '趴姿手臂後抬（大圓肌）', '徒手', 'weight_reps', '大圓肌/背闊'), equipment: 'bodyweight', note: '趴著、手臂伸直放身體兩側，掌心朝天花板。肩胛往後往下收，手臂抬到跟身體同高就好，停 1 秒慢慢放。不要抬過頭，肩膀前面會往前頂。' },
+  { ...E('band_upper_trap_stretch', '彈力帶上斜方肌伸展', '伸展', 'time', '上斜方肌'), equipment: 'band', note: '站著，腳踩彈力帶、同側手拉住，讓肩膀被輕輕往下帶。頭慢慢往另一邊側倒，脖子側邊有拉緊感就停，正常呼吸。手麻就放鬆。' },
+  { ...E('roller_thoracic_ext', '滾筒胸椎伸展', '伸展', 'weight_reps', '胸椎'), equipment: 'bodyweight', note: '仰躺、膝蓋彎，滾筒橫放在肩胛骨的高度，雙手抱頭。吐氣時上背慢慢往後彎過滾筒，再回來。屁股不離地、腰不要拱。沒有滾筒就用捲緊的大毛巾。' },
   // v30：居家核心穩定
   { ...E('bird_dog', '鳥狗式 (Bird Dog)', '核心', 'time', '核心/臀部'), note: '四足跪姿，手在肩膀下、膝蓋在髖部下。對側的手和腳慢慢伸直，停 2～3 秒再換邊。腰不要塌、骨盆不要歪，腳不用抬太高。' },
   { ...E('side_plank_l', '側棒式（左手撐）', '核心', 'time', '側腹'), note: '手肘在肩膀正下方，把地板推開、不要塌肩，身體成一直線。太吃力就膝蓋彎曲著地。' },
@@ -244,6 +248,14 @@ export const SEED_ROUTINES = [
     ['band_row', 3, 45, { target: '8~12 下' }],
     ['band_external_rotation', 3, 30, { target: '每邊 8~12 下' }],
   ]) },
+  // v31（使用者要求）：動作、次數與秒數來自使用者整理的影片（每項 2～3 組，先排 2 組）；休息是補的。固定輕量
+  { light: true, ...R('rt_shoulder_thoracic', '下摸背改善（約 15 分鐘）', [
+    ['prone_shoulder_ext', 2, 30, { target: '12~15 下' }],
+    ['side_lying_db_er', 2, 30, { target: '每邊 12~15 下' }],
+    ['band_upper_trap_stretch', 2, 15, { duration: 60, target: '左右各 30 秒' }],
+    ['roller_thoracic_ext', 2, 30, { target: '12~15 下' }],
+    ['side_lying_db_ir', 2, 30, { target: '每邊 10~12 下 · 慢慢做' }],
+  ]) },
   // 爆發與步法：每下都要全力、品質優先，組間休息足；比賽前 2 天內不要做
   R('rt_badminton_power', '羽球爆發與步法', [
     ['jumping_jack', 1, 30, { duration: 120, target: '熱身 2 分鐘' }],
@@ -295,6 +307,7 @@ export const SEED_ROUTINES = [
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
   // 課表會用到的舊動作也列進來：使用者刪掉過的話要補回，不然課表會缺動作
+  31: { exercises: ['prone_shoulder_ext', 'side_lying_db_er', 'band_upper_trap_stretch', 'roller_thoracic_ext', 'side_lying_db_ir'], routines: ['rt_shoulder_thoracic'] },
   30: { exercises: ['dead_bug', 'bird_dog', 'side_plank_l', 'side_plank_r', 'bear_hold', 'bed_glute_bridge'], routines: ['rt_home_core'] },
   28: { exercises: ['side_lying_db_ir'], routines: [] },
   27: { exercises: ['pec_minor_release', 'serratus_release', 'band_row', 'dead_bug', 'cat_cow', 'cross_body_stretch', 'band_external_rotation'], routines: ['rt_shoulder_posture'] },
@@ -346,7 +359,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 30; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 31; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下

@@ -760,7 +760,7 @@ export function ActiveWorkout() {
                     {ex.assisted && <span className="shrink-0 text-[11px] px-1.5 h-5 inline-flex items-center rounded bg-amber-400/10 text-amber-300">輔助重量</span>}
                     {allDone && <Check size={18} className="text-accent shrink-0" strokeWidth={3} />}
                   </div>
-                  {!active.edit && <VideoLink ex={ex} thumb className="float-right ml-2 mt-1" />}
+                  {!active.edit && <VideoLink ex={ex} routineId={active.routineId} thumb className="float-right ml-2 mt-1" />}
                   {it.sets.some((s) => !s.isWarmup) && (
                     <div className="text-[13px] text-accent mt-0.5 truncate">目標 {countSets(it.sets.filter((s) => !s.isWarmup))} 組{it.targetReps ? ` × ${it.targetReps}` : ''}</div>
                   )}

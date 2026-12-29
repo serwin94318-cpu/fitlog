@@ -7,6 +7,7 @@ import { cx, Sheet } from './ui.jsx';
 
 // 預設動作的搜尋關鍵字；常見動作用中文，冷門的用英文比較搜得到對的影片
 const QUERY = {
+  prone_shoulder_ext: 'prone shoulder extension how to', band_upper_trap_stretch: '上斜方肌 彈力帶 伸展', roller_thoracic_ext: '胸椎伸展 滾筒 教學',
   bird_dog: '鳥狗式 教學', side_plank_l: '側棒式 教學', side_plank_r: '側棒式 教學', bear_hold: 'bear plank hold how to',
   side_lying_db_ir: 'side lying dumbbell shoulder internal rotation how to',
   pec_minor_release: '胸小肌 放鬆 按摩球', serratus_release: '前鋸肌 放鬆 按摩球', band_row: 'standing resistance band row how to',
@@ -58,10 +59,10 @@ const startOf = (url) => {
 const canEmbed = () => { try { return /^https?:$/.test(location.protocol) && window.top === window; } catch { return false; } };
 
 // 這個動作要放哪支影片：自己貼的優先，再來是挑好的
-export function videoOf(ex) {
+export function videoOf(ex, routineId) {
   if (!ex) return null;
   const own = safe(ex.video), search = searchUrl(ex);
-  const [vid, at] = (VIDEOS[ex.id] || '').split('@'); // 「編號@秒數」= 從那一秒開始播
+  const [vid, at] = (VIDEOS[`${routineId}/${ex.id}`] || VIDEOS[ex.id] || '').split('@'); // 「編號@秒數」= 從那一秒開始播
   const id = own ? youtubeId(own) : vid || null;
   const start = own ? startOf(own) : Number(at) || 0;
   const url = own || (id ? `https://www.youtube.com/watch?v=${id}${start ? `&t=${start}s` : ''}` : search);
@@ -88,9 +89,9 @@ const Thumb = ({ id, className, icon }) => (
 );
 
 // 訓練中、循環計時用的「看示範」：有影片就在 App 裡跳出播放，沒有才外開
-export function VideoLink({ ex, onOpen, className, thumb }) {
+export function VideoLink({ ex, routineId, onOpen, className, thumb }) {
   const [open, setOpen] = useState(false);
-  const v = videoOf(ex);
+  const v = videoOf(ex, routineId);
   if (!v) return null;
   const embed = v.id && canEmbed();
   const body = thumb && v.id ? <Thumb id={v.id} icon={24} className="w-[88px] h-[50px] rounded-lg" /> : <><PlayCircle size={15} /> 看示範</>;
@@ -158,7 +159,7 @@ export function RoutineVideos({ routine, exercises, onClose }) {
       <div className="space-y-2 pb-4">
         {list.map((e) => (
           <div key={e.id} className="card flex items-center gap-3 p-3">
-            <VideoLink ex={e} thumb />
+            <VideoLink ex={e} routineId={routine?.id} thumb />
             <div className="flex-1 min-w-0">
               <div className="font-medium">{e.name}</div>
               <div className="text-[13px] text-muted truncate">{e.targetMuscle || ''}</div>
