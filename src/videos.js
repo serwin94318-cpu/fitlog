@@ -1,5 +1,6 @@
 // 每個預設動作的示範影片（YouTube 影片編號）。都確認過影片還在、允許嵌入播放；新增預設動作時要補一筆。
 export const VIDEOS = {
+  knee_push_up: 'lFR1GWy1Dcs', // Dr. Carl Baird｜The Knee Push Up | How To Perform Without Shoulder Pain
   // 使用者提供：飞特那斯（Fitness Center）｜2分钟学会下摸背受限训练，办公族必练（2:01）
   prone_shoulder_ext: 'MNJZYh2qrwM@49',
   band_upper_trap_stretch: 'MNJZYh2qrwM@79',

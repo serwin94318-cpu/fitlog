@@ -34,6 +34,26 @@ const setRow = (split) => (split ? [{ ...newSet(), side: 'L' }, { ...newSet(), s
 const makeItem = (exerciseId, sets = 3, restSeconds = 90, defaultDuration = null, targetReps = '', split = false) => ({
   key: uid('it'), exerciseId, restSeconds, defaultDuration, targetReps, sets: Array.from({ length: Math.max(1, sets) }, () => setRow(split)).flat(),
 });
+// 同一個動作的難易版本：訓練中可以把還沒做的組換過去，紀錄分開
+const VARIANT = { push_up: 'knee_push_up', knee_push_up: 'push_up' };
+// 有做完也有沒做的 → 只換還沒做的組；全部沒做或全部做完（編輯舊紀錄）→ 整個換。另一個版本已經在旁邊就併過去
+const swapVariant = (items, key) => {
+  const i = items.findIndex((x) => x.key === key), it = items[i], to = VARIANT[it?.exerciseId];
+  if (!to) return items;
+  const done = it.sets.filter((s) => s.completed), todo = it.sets.filter((s) => !s.completed);
+  const keep = todo.length ? done : [], move = todo.length ? todo : done;
+  const j = [i - 1, i + 1].find((k) => items[k]?.exerciseId === to);
+  if (j != null) {
+    const ss = items[Math.max(i, j)].ssNext;
+    return items.flatMap((x, k) => {
+      if (k === j) return [{ ...x, sets: [...x.sets, ...move], ...(keep.length ? {} : { ssNext: ss }) }];
+      if (k === i) return keep.length ? [{ ...x, sets: keep }] : [];
+      return [x];
+    });
+  }
+  const next = { ...it, key: keep.length ? uid('it') : it.key, exerciseId: to, sets: move };
+  return items.flatMap((x, k) => (k !== i ? [x] : keep.length ? [{ ...it, sets: keep, ssNext: it.ssNext }, next] : [next]));
+};
 // 已完成幾「組」：緊接在左邊後面的右邊算同一組
 const doneUnits = (sets) => sets.filter((x, i) => x.completed && !(x.side === 'R' && sets[i - 1]?.side === 'L')).length;
 const warmRows = (ws, unit) => ws.map((z) => ({ ...newSet(), isWarmup: true, weight: String(round1(toUnit(z.weight, unit))), reps: String(z.reps) }));
@@ -559,10 +579,12 @@ export function ActiveWorkout() {
     const grp = groupOf(it.key);
     if (grp.length < 2) return startRest(it.restSeconds);
     const sets = it.sets.map((x) => (x.id === s?.id ? { ...x, completed: true } : x));
-    const n = doneUnits(sets);
+    // 標準＋跪姿拆開做時，兩邊加起來才是這個動作做了幾輪
+    const units = (y) => grp.filter((z) => z.key === y.key || (VARIANT[y.exerciseId] && z.exerciseId === VARIANT[y.exerciseId])).reduce((a, z) => a + doneUnits(z.key === it.key ? sets : z.sets), 0);
+    const n = units(it);
     const gi = grp.findIndex((x) => x.key === it.key);
     const nxt = [...grp.slice(gi + 1), ...grp.slice(0, gi)]
-      .find((y) => doneUnits(y.sets) < n && y.sets.some((x) => !x.completed));
+      .find((y) => units(y) < n && y.sets.some((x) => !x.completed));
     if (nxt) notify(`超級組：接著做「${exMap[nxt.exerciseId]?.name || '下一個動作'}」`);
     else startRest(grp[grp.length - 1].restSeconds);
   };
@@ -1015,6 +1037,18 @@ export function ActiveWorkout() {
       <Sheet open={!!itemMenu} onClose={() => setItemMenu(null)} title={exMap[itemMenu?.exerciseId]?.name || '動作'} full={false}>
         <div className="space-y-2 pb-2">
           <button id="item-note" className="btn btn-ghost w-full justify-start" onClick={() => { const k = itemMenu.key; setItemMenu(null); setNoteFor(k); }}><StickyNote size={18} className="text-amber-300" /> 備註</button>
+          {(() => {
+            const cur = active.items.find((x) => x.key === itemMenu?.key), to = exMap[VARIANT[cur?.exerciseId]];
+            if (!to) return null;
+            const part = cur.sets.some((s) => s.completed) && cur.sets.some((s) => !s.completed);
+            return (
+              <button id="item-variant" className="btn btn-ghost w-full justify-start text-accent" onClick={() => {
+                if (timer?.key === cur.key) setTimer(null);
+                update((a) => ({ ...a, items: swapVariant(a.items, cur.key) })); setItemMenu(null);
+                notify(part ? `剩下的組改成「${to.name}」，做完的保留` : `已改成「${to.name}」`);
+              }}><Repeat size={18} /> <span className="truncate">{part ? `剩下的組改成${to.name}` : `改成${to.name}`}</span></button>
+            );
+          })()}
           <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i <= 0) return a; const it = [...a.items]; [it[i - 1], it[i]] = [it[i], it[i - 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronUp size={18} /> 往上移</button>
           <button className="btn btn-ghost w-full justify-start" onClick={() => { update((a) => { const i = a.items.findIndex((x) => x.key === itemMenu.key); if (i < 0 || i >= a.items.length - 1) return a; const it = [...a.items]; [it[i + 1], it[i]] = [it[i], it[i + 1]]; return { ...a, items: it }; }); setItemMenu(null); }}><ChevronDown size={18} /> 往下移</button>
           {(() => {

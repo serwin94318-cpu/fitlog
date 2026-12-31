@@ -112,7 +112,8 @@ export const SEED_EXERCISES = [
   { ...E('db_reverse_fly', '啞鈴俯身反向飛鳥', '重訓', 'weight_reps', '後三角/上背'), step: 1, note: '用很輕的啞鈴；俯身背打平、手肘微彎，往兩側打開到與身體同高，肩胛往後夾。' },
   { ...E('db_woodchop', '啞鈴伐木（斜向轉體）', '核心', 'weight_reps', '旋轉核心'), note: '雙手拿一個啞鈴，從一側膝蓋外側斜向舉到另一側肩膀上方，用軀幹轉、腳跟著轉，手臂只是延伸。' },
   // v18（使用者要求）：早晨燃脂階梯 10→60（徒手，算次數）
-  { ...E('push_up', '伏地挺身', '徒手', 'weight_reps', '胸部/三頭肌'), equipment: 'bodyweight', note: '身體從頭到腳跟一直線，胸口下到離地一個拳頭；做不到 10 下就改跪姿。' },
+  { ...E('knee_push_up', '跪姿伏地挺身', '徒手', 'weight_reps', '胸部/三頭肌'), equipment: 'bodyweight', note: '膝蓋著地，從頭到膝蓋一直線，屁股不要翹、腰不要塌。手肘離身體約 45 度，胸口下到離地一個拳頭。' },
+  { ...E('push_up', '伏地挺身', '徒手', 'weight_reps', '胸部/三頭肌'), equipment: 'bodyweight', note: '身體從頭到腳跟一直線，胸口下到離地一個拳頭。撐不住就按右上角 ⋯ 改成跪姿，兩種分開記錄。' },
   { ...E('bw_squat', '徒手深蹲', '徒手', 'weight_reps', '腿部/臀部'), equipment: 'bodyweight', note: '腳與肩同寬、膝蓋對準腳尖，蹲到大腿約與地面平行，腳跟不要離地。' },
   { ...E('mountain_climber', '登山跑', '徒手', 'weight_reps', '核心'), equipment: 'bodyweight', note: '手在肩膀正下方，臀部不要翹高，左右腳輪流往胸口帶；左右各算一下。' },
   { ...E('jumping_jack_reps', '開合跳（算次數）', '有氧', 'weight_reps', '全身燃脂'), equipment: 'bodyweight', note: '用前腳掌輕跳落地；樓下有鄰居可以改成不跳的「踏步開合」。' },
@@ -307,6 +308,7 @@ export const SEED_ROUTINES = [
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
   // 課表會用到的舊動作也列進來：使用者刪掉過的話要補回，不然課表會缺動作
+  32: { exercises: ['knee_push_up'], routines: [] },
   31: { exercises: ['prone_shoulder_ext', 'side_lying_db_er', 'band_upper_trap_stretch', 'roller_thoracic_ext', 'side_lying_db_ir'], routines: ['rt_shoulder_thoracic'] },
   30: { exercises: ['dead_bug', 'bird_dog', 'side_plank_l', 'side_plank_r', 'bear_hold', 'bed_glute_bridge'], routines: ['rt_home_core'] },
   28: { exercises: ['side_lying_db_ir'], routines: [] },
@@ -360,7 +362,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 31; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 32; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -379,6 +381,9 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v32（使用者要求）：跪姿伏地挺身分成獨立動作；標準版的備註還是舊預設才換
+const OLD_PUSH_NOTE = '身體從頭到腳跟一直線，胸口下到離地一個拳頭；做不到 10 下就改跪姿。';
+const upgradeV32 = (n) => ({ ...n, exercises: n.exercises.map((e) => (e.id === 'push_up' && e.note === OLD_PUSH_NOTE ? { ...e, note: SEED_EXERCISES.find((x) => x.id === 'push_up').note } : e)) });
 // v30：死蟲式補上備註（空白才補；不重跑 v29，免得把使用者刪掉的備註加回來）
 const upgradeV30 = (n) => ({ ...n, exercises: n.exercises.map((e) => (e.id === 'dead_bug' && !e.note?.trim() ? { ...e, note: GYM_NOTES.dead_bug } : e)) });
 const upgradeV29 = (n) => ({ ...n, exercises: n.exercises.map((e) => (GYM_NOTES[e.id] && !e.note?.trim() ? { ...e, note: GYM_NOTES[e.id] } : e)) });
@@ -600,6 +605,7 @@ export function migrate(d) {
   if (v < 28) res = upgradeV28(res);
   if (v < 29) res = upgradeV29(res);
   if (v < 30) res = upgradeV30(res);
+  if (v < 32) res = upgradeV32(res);
   return res;
 }
 
