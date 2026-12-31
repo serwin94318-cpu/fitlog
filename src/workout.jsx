@@ -14,7 +14,7 @@ import { BackfillSetup } from './backfill.jsx';
 import { HiitSetup, buildRoutineIntervals, isTimedRoutine, newSession, audioSessionFor } from './hiit.jsx';
 import {
   uid, ymd, fmtClock, fmtDur, fmtSec, num, fromUnit, toUnit, round1, fmtW, setText,
-  unlockAudio, unlockSpeech, alertDone, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
+  unlockAudio, unlockSpeech, alertDone, alertGo, tick, logVolume, bestByExercise, RPE_VALUES, RPE_HINT, hm,
   suggestNext, suggestSet, sugLabel, warmupSets, exStep, exEquip, isNoLoad, setNumbers, countSets, SIDE_LABEL, reducedW, parseRepRange, stretchIdsOf, isGoalLog,
   setLetter, setLetterColor, setGroup, SET_KINDS, readinessScore, readinessAdvice, weekGoalStats, SRPE_HINT, matchPhase, MATCH_TEXT, isLegExercise,
 } from './lib.js';
@@ -420,7 +420,7 @@ export function ActiveWorkout() {
   const editing = active.edit ? logs.find((l) => l.id === active.edit.logId) : null;
   const [timeOpen, setTimeOpen] = useState(false);
   const { confirm, notify } = useDialog();
-  const [timer, setTimer] = useState(null); // {key,setId,mode:'down'|'up',startAt,target}
+  const [timer, setTimer] = useState(null); // {key,setId,mode:'down'|'up',startAt,target,prep}；startAt 在未來 = 還在準備倒數
   const [picking, setPicking] = useState(false);
   const [itemMenu, setItemMenu] = useState(null);
   const [noteFor, setNoteFor] = useState(null); // item key
@@ -607,7 +607,8 @@ export function ActiveWorkout() {
     const target = num(s.duration) || durOf(it, prev);
     update((a) => ({ ...a, rest: null }));
     lastBeep.current = null;
-    setTimer({ key: it.key, setId: s.id, idx, mode, startAt: Date.now(), target });
+    const prep = settings.setPrep ?? 5;
+    setTimer({ key: it.key, setId: s.id, idx, mode, startAt: Date.now() + prep * 1000, target, prep });
   };
   const stopTimer = (finish = true) => {
     if (!timer) return;
@@ -615,9 +616,19 @@ export function ActiveWorkout() {
     const s = it?.sets.find((x) => x.id === timer.setId);
     const elapsed = Math.round((Date.now() - timer.startAt) / 1000);
     setTimer(null);
-    if (finish && it && s && !s.completed) completeSet(it, s, timer.idx, { duration: String(timer.mode === 'down' ? Math.min(elapsed, timer.target) : elapsed) });
+    if (finish && Date.now() >= timer.startAt && it && s && !s.completed) completeSet(it, s, timer.idx, { duration: String(timer.mode === 'down' ? Math.min(elapsed, timer.target) : elapsed) });
   };
   const timerLeft = timer ? (timer.mode === 'down' ? timer.target - (now - timer.startAt) / 1000 : (now - timer.startAt) / 1000) : 0;
+  // 準備倒數：最後 3 秒滴聲，時間到一聲長音才開始算
+  const prepLeft = timer ? (timer.startAt - now) / 1000 : 0;
+  const prepping = !!timer?.prep && prepLeft > 0;
+  const skipPrep = () => setTimer((t) => (t ? { ...t, startAt: Date.now() } : t));
+  useEffect(() => {
+    if (!timer?.prep) return;
+    const left = Math.ceil(prepLeft);
+    if (left > 0) { if (left <= 3 && lastBeep.current !== 'p' + left) { lastBeep.current = 'p' + left; tick(settings); } }
+    else if (lastBeep.current === null || String(lastBeep.current).startsWith('p')) { lastBeep.current = 'go'; alertGo(settings); }
+  }, [now, timer]); // eslint-disable-line
   useEffect(() => {
     if (!timer || timer.mode !== 'down') return;
     const left = Math.ceil(timerLeft);
@@ -790,13 +801,15 @@ export function ActiveWorkout() {
 
               {/* 計時面板 */}
               {timer?.key === it.key && (
-                <div className="mx-3 mb-2 rounded-2xl bg-blue/10 border border-blue/40 p-3 flex items-center gap-3">
+                <div id="set-timer" className={cx('mx-3 mb-2 rounded-2xl border p-3 flex items-center gap-3', prepping ? 'bg-amber-400/10 border-amber-400/40' : 'bg-blue/10 border-blue/40')}>
                   <div className="flex-1">
-                    <div className="text-[12px] text-blue font-semibold">{timer.mode === 'down' ? `倒數 · 第 ${timer.idx + 1} 組` : `碼錶 · 第 ${timer.idx + 1} 組`}</div>
-                    <div className="font-display text-5xl font-bold tabular-nums leading-none mt-1">{fmtClock(Math.max(0, timer.mode === 'down' ? Math.ceil(timerLeft) : timerLeft))}</div>
+                    <div className={cx('text-[12px] font-semibold', prepping ? 'text-amber-400' : 'text-blue')}>{prepping ? `準備 · 第 ${timer.idx + 1} 組` : timer.mode === 'down' ? `倒數 · 第 ${timer.idx + 1} 組` : `碼錶 · 第 ${timer.idx + 1} 組`}</div>
+                    <div className="font-display text-5xl font-bold tabular-nums leading-none mt-1">{prepping ? Math.ceil(prepLeft) : fmtClock(Math.max(0, timer.mode === 'down' ? Math.ceil(timerLeft) : timerLeft))}</div>
                   </div>
                   <button className="icon-btn bg-card2 text-muted" onClick={() => stopTimer(false)} aria-label="取消計時"><X size={22} /></button>
-                  <button className="h-14 px-4 rounded-2xl bg-blue text-white font-semibold flex items-center gap-1.5" onClick={() => stopTimer(true)}><Square size={16} fill="currentColor" /> 完成</button>
+                  {prepping
+                    ? <button className="h-14 px-4 rounded-2xl bg-amber-400 text-black font-semibold flex items-center gap-1.5" onClick={skipPrep}><Play size={16} fill="currentColor" /> 直接開始</button>
+                    : <button className="h-14 px-4 rounded-2xl bg-blue text-white font-semibold flex items-center gap-1.5" onClick={() => stopTimer(true)}><Square size={16} fill="currentColor" /> 完成</button>}
                 </div>
               )}
 

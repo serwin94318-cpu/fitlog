@@ -304,6 +304,11 @@ export const alertDone = (settings) => {
   if (settings.sound) beep(3, 988);
   if (settings.vibrate) vibrate([250, 120, 250, 120, 400]);
 };
+// 準備倒數結束、正式開始：和自動循環的開始音一樣，一聲長高音
+export const alertGo = (settings) => {
+  if (settings.sound) beep(1, 1175, 0.5);
+  if (settings.vibrate) vibrate(400);
+};
 export const tick = (settings) => { if (settings.sound) beep(1, 660, 0.08); };
 
 // ---------- PR / 進步統計 ----------

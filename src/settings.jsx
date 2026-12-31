@@ -162,6 +162,10 @@ export function SettingsTab() {
             <Stepper value={settings.defaultRest} step={15} min={0} max={600} fmt={fmtSec} onChange={(v) => setSettings({ defaultRest: v })} label="預設休息" />
           </div>
           <div className="flex items-center justify-between py-4 border-b border-line">
+            <div><div className="text-[16px]">計時前準備</div><div className="text-[13px] text-muted">逐組記錄按 ▶ 或碼錶後，先倒數幾秒再開始</div></div>
+            <Stepper value={settings.setPrep ?? 5} step={5} min={0} max={30} fmt={(v) => (v ? `${v} 秒` : '無')} onChange={(v) => setSettings({ setPrep: v })} label="計時前準備" />
+          </div>
+          <div className="flex items-center justify-between py-4 border-b border-line">
             <div><div className="text-[16px]">空槓重量</div><div className="text-[13px] text-muted">自動熱身組的第一組（槓鈴動作）</div></div>
             <Stepper value={settings.barWeight ?? 20} step={2.5} min={5} max={25} fmt={(v) => `${v} kg`} onChange={(v) => setSettings({ barWeight: v })} label="空槓重量" />
           </div>
