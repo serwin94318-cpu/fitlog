@@ -7,6 +7,7 @@ import { cx, Sheet } from './ui.jsx';
 
 // 預設動作的搜尋關鍵字；常見動作用中文，冷門的用英文比較搜得到對的影片
 const QUERY = {
+  bw_reverse_lunge: '後跨步 弓箭步 徒手 教學', sl_glute_bridge: '單腳臀橋 教學', sl_calf_raise: '單腳提踵 教學',
   knee_push_up: '跪姿伏地挺身 教學',
   prone_shoulder_ext: 'prone shoulder extension how to', band_upper_trap_stretch: '上斜方肌 彈力帶 伸展', roller_thoracic_ext: '胸椎伸展 滾筒 教學',
   bird_dog: '鳥狗式 教學', side_plank_l: '側棒式 教學', side_plank_r: '側棒式 教學', bear_hold: 'bear plank hold how to',

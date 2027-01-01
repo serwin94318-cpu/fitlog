@@ -4,7 +4,7 @@ import { runICloudBackup } from './backup.js';
 
 // ---------- 預設動作庫 ----------
 // 左右分開做的預設動作（訓練量 ×2）
-const UNILATERAL_IDS = ['side_lying_db_ir', 'bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
+const UNILATERAL_IDS = ['side_lying_db_ir', 'bw_reverse_lunge', 'sl_glute_bridge', 'sl_calf_raise', 'bulgarian_split_squat', 'single_arm_db_bench', 'seated_sa_db_ohp', 'barbell_lunge', 'cable_woodchop', 'band_external_rotation', 'side_lying_db_er',
   'db_forearm_rotation', 'sa_db_overhead_triceps_ext', 'db_external_rotation', 'sa_db_row', 'sa_db_calf_raise', 'db_reverse_lunge', 'db_woodchop', 'hand_gripper'];
 // 單側的手臂動作：預設每組分左、右記錄（持拍手和非持拍手常常不一樣強）
 const SPLIT_IDS = ['side_lying_db_ir', 'single_arm_db_bench', 'seated_sa_db_ohp', 'sa_db_row', 'sa_db_overhead_triceps_ext', 'db_forearm_rotation', 'db_external_rotation', 'side_lying_db_er', 'band_external_rotation', 'hand_gripper'];
@@ -12,6 +12,7 @@ const SPLIT_IDS = ['side_lying_db_ir', 'single_arm_db_bench', 'seated_sa_db_ohp'
 const ASSISTED_IDS = ['pull_up'];
 // v29（使用者要求）：健身房 Day A / Day B 的動作備註，每次訓練都會顯示；使用者自己寫過的不蓋掉
 const GYM_NOTES = {
+  prone_ytw: '趴著、額頭朝下，大拇指朝天花板。手臂依序擺成 Y、T、W 往上抬，肩胛往後往下夾，停 1 秒。不要聳肩；右手做 Y 會卡就抬低一點。',
   dead_bug: '下背全程貼住地板，肚子繃緊。對側的手和腳慢慢放低、吐氣，再收回換邊。下背快要拱起來就不要再放低；右手過頭會卡就放到不卡的高度。',
   barbell_squat: '腳與肩同寬、腳尖微微朝外。吸氣繃緊肚子再蹲，膝蓋對準腳尖、腳跟踩穩。手握寬一點，肩膀比較不會卡。',
   bulgarian_split_squat: '後腳背放椅子上，重心放前腳。直直往下蹲，前腳跟踩穩、膝蓋不要往內夾；想多練臀，上身微微前傾。',
@@ -112,6 +113,10 @@ export const SEED_EXERCISES = [
   { ...E('db_reverse_fly', '啞鈴俯身反向飛鳥', '重訓', 'weight_reps', '後三角/上背'), step: 1, note: '用很輕的啞鈴；俯身背打平、手肘微彎，往兩側打開到與身體同高，肩胛往後夾。' },
   { ...E('db_woodchop', '啞鈴伐木（斜向轉體）', '核心', 'weight_reps', '旋轉核心'), note: '雙手拿一個啞鈴，從一側膝蓋外側斜向舉到另一側肩膀上方，用軀幹轉、腳跟著轉，手臂只是延伸。' },
   // v18（使用者要求）：早晨燃脂階梯 10→60（徒手，算次數）
+  // v33：徒手全身
+  { ...E('bw_reverse_lunge', '徒手後跨弓箭步', '徒手', 'weight_reps', '腿部/臀部'), equipment: 'bodyweight', note: '往後跨一步，後膝往下、快碰到地就起來。重心放前腳、前腳跟踩穩，前膝對準腳尖。站不穩就一手扶牆。' },
+  { ...E('sl_glute_bridge', '單腳臀橋', '徒手', 'weight_reps', '臀部/腿後側'), equipment: 'bodyweight', note: '仰躺、一腳踩地，另一腳抬起來。踩地的腳跟出力把臀部推高，停 1 秒慢慢放，骨盆不要歪、腰不要拱。太難就改雙腳。' },
+  { ...E('sl_calf_raise', '徒手單腳提踵', '徒手', 'weight_reps', '小腿'), equipment: 'bodyweight', note: '扶牆，前腳掌站在階梯邊緣（沒有階梯就站平地）。踮到最高停 1 秒，腳跟慢慢放到最低，不要用彈的。' },
   { ...E('knee_push_up', '跪姿伏地挺身', '徒手', 'weight_reps', '胸部/三頭肌'), equipment: 'bodyweight', note: '膝蓋著地，從頭到膝蓋一直線，屁股不要翹、腰不要塌。手肘離身體約 45 度，胸口下到離地一個拳頭。' },
   { ...E('push_up', '伏地挺身', '徒手', 'weight_reps', '胸部/三頭肌'), equipment: 'bodyweight', note: '身體從頭到腳跟一直線，胸口下到離地一個拳頭。撐不住就按右上角 ⋯ 改成跪姿，兩種分開記錄。' },
   { ...E('bw_squat', '徒手深蹲', '徒手', 'weight_reps', '腿部/臀部'), equipment: 'bodyweight', note: '腳與肩同寬、膝蓋對準腳尖，蹲到大腿約與地面平行，腳跟不要離地。' },
@@ -197,6 +202,15 @@ export const SEED_ROUTINES = [
     ['db_reverse_fly', 3, 60, { target: '15 下' }],
     ['db_hammer_curl', 3, 60, { target: '10~12 下' }],
     ['db_woodchop', 3, 45, { target: '每邊 12~15 下' }],
+  ]),
+  // v33（使用者要求）：懶得拿啞鈴時用，完全不用器材；兩兩輪流做省時間，約 20 分鐘
+  R('rt_bodyweight', '居家｜徒手全身（約 20 分鐘）', [
+    ['bw_reverse_lunge', 3, 15, { target: '每邊 10~15 下', ss: true }],
+    ['push_up', 3, 45, { target: '8~15 下' }],
+    ['sl_glute_bridge', 3, 15, { target: '每邊 10~15 下', ss: true }],
+    ['prone_ytw', 3, 45, { target: 'Y、T、W 各 8 下' }],
+    ['sl_calf_raise', 2, 15, { target: '每邊 15~20 下', ss: true }],
+    ['dead_bug', 2, 30, { duration: 40, target: '40 秒 · 左右輪流，慢慢做' }],
   ]),
   R('rt_home_db_circuit', '居家啞鈴循環', [
     ['db_goblet_squat', 3, 45], ['db_bent_over_row', 3, 45], ['db_floor_press', 3, 45],
@@ -308,6 +322,7 @@ export const SEED_ROUTINES = [
 // 各版本新增的預設（升級時只補新加的，不會把你刪掉的舊預設加回來）
 const NEW_BY_VERSION = {
   // 課表會用到的舊動作也列進來：使用者刪掉過的話要補回，不然課表會缺動作
+  33: { exercises: ['bw_reverse_lunge', 'push_up', 'knee_push_up', 'sl_glute_bridge', 'prone_ytw', 'sl_calf_raise', 'dead_bug'], routines: ['rt_bodyweight'] },
   32: { exercises: ['knee_push_up'], routines: [] },
   31: { exercises: ['prone_shoulder_ext', 'side_lying_db_er', 'band_upper_trap_stretch', 'roller_thoracic_ext', 'side_lying_db_ir'], routines: ['rt_shoulder_thoracic'] },
   30: { exercises: ['dead_bug', 'bird_dog', 'side_plank_l', 'side_plank_r', 'bear_hold', 'bed_glute_bridge'], routines: ['rt_home_core'] },
@@ -362,7 +377,7 @@ export const storageOK = (() => {
 const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export const DATA_VERSION = 32; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
+export const DATA_VERSION = 33; // v26：加上 soreness（隔天痠痛紀錄），舊資料由 normalize 補空陣列
 
 // v15（使用者要求，依 Gemini 審查）：
 // - Day A / Day B：二頭彎舉從第一個移到多關節動作之後；Day A 在分腿蹲後加腿後勾；引體向上目標 8~12 → 8~15 下
@@ -381,6 +396,13 @@ const insertAfter = (list, afterId, item) => {
 };
 const moveCurlBack = (list, afterId) => (list[0]?.exerciseId === 'barbell_curl' && !list[0].ssNext ? insertAfter(list.slice(1), afterId, list[0]) : list);
 const hasEx = (list, id) => list.some((x) => x.exerciseId === id);
+// v33：Y-T-W 補上備註（空白才補）；徒手全身放在居家啞鈴 Day B 後面，想偷懶時好找，沒有那張就留在最後
+function upgradeV33(d) {
+  const n = { ...d, exercises: d.exercises.map((e) => (e.id === 'prone_ytw' && !e.note?.trim() ? { ...e, note: GYM_NOTES.prone_ytw } : e)) };
+  const rt = n.routines.find((r) => r.id === 'rt_bodyweight'), rest = n.routines.filter((r) => r !== rt);
+  const at = rest.findIndex((r) => r.id === 'rt_home_day_b');
+  return !rt || at < 0 ? n : { ...n, routines: [...rest.slice(0, at + 1), rt, ...rest.slice(at + 1)] };
+}
 // v32（使用者要求）：跪姿伏地挺身分成獨立動作；標準版的備註還是舊預設才換
 const OLD_PUSH_NOTE = '身體從頭到腳跟一直線，胸口下到離地一個拳頭；做不到 10 下就改跪姿。';
 const upgradeV32 = (n) => ({ ...n, exercises: n.exercises.map((e) => (e.id === 'push_up' && e.note === OLD_PUSH_NOTE ? { ...e, note: SEED_EXERCISES.find((x) => x.id === 'push_up').note } : e)) });
@@ -606,6 +628,7 @@ export function migrate(d) {
   if (v < 29) res = upgradeV29(res);
   if (v < 30) res = upgradeV30(res);
   if (v < 32) res = upgradeV32(res);
+  if (v < 33) res = upgradeV33(res);
   return res;
 }
 

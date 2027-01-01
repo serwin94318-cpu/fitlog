@@ -1,5 +1,8 @@
 // 每個預設動作的示範影片（YouTube 影片編號）。都確認過影片還在、允許嵌入播放；新增預設動作時要補一筆。
 export const VIDEOS = {
+  bw_reverse_lunge: 'raQl44N_REc', // ScottHermanFitness｜How To: Bodyweight Reverse Lunge
+  sl_glute_bridge: 'fUOB9VcyvYo', // Hinge Health｜How to Do a Single-Leg Bridge: A Guide from Physical Therapists
+  sl_calf_raise: 'qPd73snQfUs', // Hospital for Special Surgery｜Single-Leg Calf Raise (HSS)
   knee_push_up: 'lFR1GWy1Dcs', // Dr. Carl Baird｜The Knee Push Up | How To Perform Without Shoulder Pain
   // 使用者提供：飞特那斯（Fitness Center）｜2分钟学会下摸背受限训练，办公族必练（2:01）
   prone_shoulder_ext: 'MNJZYh2qrwM@49',
