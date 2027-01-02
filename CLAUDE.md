@@ -27,6 +27,13 @@
 - `workout.jsx`：首頁、課表編輯、訓練畫面（也用於補登與編輯過去紀錄）
 - `history.jsx`、`exercises.jsx`、`settings.jsx`、`charts.jsx`、`backfill.jsx`、`ui.jsx`
 
+## 吃了沒（meds/）
+- 給家人朋友用的吃藥／保健食品紀錄，與 FitLog 無關的獨立小工具：https://serwin94318-cpu.github.io/fitlog/meds/ 。純 HTML + JS（不經 esbuild），build.js 直接複製到 docs/meds/
+- 資料在 localStorage 的 `meds.v1`（格式寫在 index.html 開頭），讀取與還原都經過 clean()。修改項目前要先 freeze()，過去每天該吃的清單才不會被改掉
+- 兩人同步（選用）：使用者自己的 Google 試算表 + Apps Script（meds/sync-script.txt，改了它要請使用者重新貼上並更新部署）。每人一份資料、只寫自己的，用 rev 判斷衝突；同一人兩支手機才會 merge()。看對方時用 as() 暫時換掉 db，只能讀
+- 準時提醒靠匯出行事曆（.ics／Google 日曆連結），活動標題不寫品名
+- 兩個 service worker 同網域，只能清自己的快取（meds- 開頭的歸這裡）
+
 ## 注意
 - 重量一律以 kg 儲存，顯示時再換算單位。
 - 修改資料結構時要提高 `DATA_VERSION` 並在 `migrate()` 中處理舊資料，不能讓使用者手機上的紀錄遺失。

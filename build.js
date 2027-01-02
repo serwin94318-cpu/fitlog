@@ -15,6 +15,9 @@ for (const f of fs.readdirSync('public')) fs.copyFileSync('public/' + f, 'dist/s
 fs.writeFileSync('dist/site/sw.js', DEV
   ? "self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', () => self.registration.unregister());"
   : fs.readFileSync('sw.template.js', 'utf8').replace('__BUILD__', Date.now().toString(36)));
+// 「吃了沒」吃藥／保健食品紀錄：獨立的小工具，放在 /fitlog/meds/
+fs.cpSync('meds', 'dist/site/meds', { recursive: true });
+fs.writeFileSync('dist/site/meds/sw.js', fs.readFileSync('meds/sw.js', 'utf8').replace('__BUILD__', Date.now().toString(36)));
 fs.writeFileSync('dist/site/version.json', JSON.stringify({ build: BUILD })); // App 用來檢查有沒有新版
 fs.writeFileSync('dist/site/.nojekyll', '');
 // GitHub Pages 從 main 分支的 /docs 資料夾發佈

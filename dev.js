@@ -16,7 +16,7 @@ function build() {
 
 let timer = null;
 const rebuild = () => { clearTimeout(timer); timer = setTimeout(build, 150); };
-['src', 'template.html', 'tailwind.config.js', 'public'].forEach((p) => fs.watch(path.join(__dirname, p), { recursive: true }, rebuild));
+['src', 'template.html', 'tailwind.config.js', 'public', 'meds'].forEach((p) => fs.watch(path.join(__dirname, p), { recursive: true }, rebuild));
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const RELOAD = '<script>new EventSource("/__reload").onmessage=()=>location.reload()</script>';
@@ -25,11 +25,11 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
   }
-  const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+  const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html');
   const file = path.join(ROOT, rel);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
   let body = fs.readFileSync(file);
-  if (rel === 'index.html') body = body.toString().replace('</body>', `${RELOAD}</body>`);
+  if (path.basename(rel) === 'index.html') body = body.toString().replace('</body>', `${RELOAD}</body>`);
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(body);
 }).listen(PORT, '0.0.0.0', () => {

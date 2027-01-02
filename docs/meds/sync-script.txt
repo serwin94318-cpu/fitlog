@@ -1,0 +1,59 @@
+// 「吃了沒」同步用的程式。貼在 Google 試算表的 擴充功能 → Apps Script，再部署成網頁應用程式。
+// 每個人一列：代號、版本、上次同步、名字、資料（太長會分成好幾格）。
+// 文字前面的 | 是為了不讓試算表把內容當成公式、數字或日期。
+const CHUNK = 40000, MAX_PEOPLE = 5;
+
+function doGet() { return out({ ok: true, app: 'chilemei' }); }
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const q = JSON.parse(e.postData.contents), sh = sheet(), rows = read(sh), now = Date.now();
+    let mine = null;
+    if (q.me) {
+      if (!/^p[a-z0-9]{6,30}$/.test(q.me.id)) throw new Error('bad id');
+      const r = rows.find((x) => x.id === q.me.id);
+      if (r && r.rev !== q.me.base) { // 雲端比較新（例如換了手機），交給手機合併
+        mine = { rev: r.rev, doc: r.doc };
+        sh.getRange(r.row, 3).setValue(now); r.seen = now;
+      } else if (q.me.doc) {
+        if (!r && rows.length >= MAX_PEOPLE) throw new Error('full');
+        const n = { id: q.me.id, rev: /^r[a-z0-9]{8,40}$/.test(q.me.next) ? q.me.next : 'r' + Utilities.getUuid(), seen: now, name: String(q.me.name).slice(0, 20), doc: q.me.doc };
+        write(sh, r ? r.row : sh.getLastRow() + 1, n);
+        mine = { rev: n.rev };
+      } else if (r) {
+        sh.getRange(r.row, 3).setValue(now);
+        mine = { rev: r.rev };
+      } else mine = { rev: null };
+    }
+    const have = q.have || {};
+    const people = rows.filter((x) => !q.me || x.id !== q.me.id)
+      .map((x) => have[x.id] === x.rev ? { id: x.id, name: x.name, rev: x.rev, seen: x.seen } : { id: x.id, name: x.name, rev: x.rev, seen: x.seen, doc: x.doc });
+    return out({ ok: true, me: mine, people });
+  } catch (err) {
+    return out({ ok: false, error: String(err && err.message || err) });
+  } finally { lock.releaseLock(); }
+}
+
+function sheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName('sync') || ss.insertSheet('sync');
+}
+function read(sh) {
+  if (!sh.getLastRow()) return [];
+  return sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues().map((v, i) => {
+    if (!v[0]) return null;
+    return { row: i + 1, id: String(v[0]), rev: String(v[1]), seen: Number(v[2]), name: String(v[3]).slice(1), doc: JSON.parse(v.slice(4).map((c) => String(c).slice(1)).join('')) };
+  }).filter(Boolean);
+}
+function write(sh, row, n) {
+  const s = JSON.stringify(n.doc), parts = [];
+  for (let i = 0; i < s.length; i += CHUNK) parts.push('|' + s.slice(i, i + CHUNK));
+  const v = [n.id, n.rev, n.seen, '|' + n.name].concat(parts);
+  while (v.length < sh.getLastColumn()) v.push('');
+  if (v.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), v.length - sh.getMaxColumns());
+  sh.getRange(row, 1, 1, v.length).setValues([v]);
+  SpreadsheetApp.flush();
+}
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

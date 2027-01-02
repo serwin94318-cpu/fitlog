@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>吃了沒</title>
+<meta name="description" content="記錄每天的保健食品和藥吃了沒，也能加到手機行事曆準時提醒。">
+<meta name="theme-color" content="#E6EEF7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14213A" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="吃了沒">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:#E6EEF7;--sheet:#fff;--ink:#17264A;--dim:#566587;--line:#CBD7E7;--case:#2C5FC4;--case-ink:#fff;--well:#224C9F;--on:#FFC93C;--warn:#B3261E;--empty:#F4F7FB;--btn:#2C5FC4}
+@media (prefers-color-scheme:dark){:root{--bg:#14213A;--sheet:#1D2D4D;--ink:#EEF3FB;--dim:#A9B8D3;--line:#34476C;--case:#3A6AC8;--well:#284F9E;--warn:#FF9D94;--empty:#14213A;--btn:#3A6AC8}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 ui-rounded,"SF Pro Rounded","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 100px)}
+h1{font-size:30px;line-height:1.25;margin:0 0 18px;font-weight:700}
+h2{font-size:17px;margin:28px 0 4px;font-weight:700}
+p{margin:6px 0}.dim{color:var(--dim);font-size:15px}
+/* 一週藥盒 */
+.case{display:grid;grid-template-columns:repeat(7,1fr);background:var(--case);color:var(--case-ink);border-radius:16px;padding:6px;gap:4px}
+.lid{border:0;background:none;color:inherit;padding:6px 0 7px;border-radius:11px;text-align:center;font-size:14px;line-height:1.3}
+.lid[aria-pressed=true]{background:var(--sheet);color:var(--ink);font-weight:700}
+.well{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;align-content:center;height:36px;margin:4px 5px 0;border-radius:8px;background:var(--well);padding:3px}
+.well i{width:8px;height:8px;border-radius:50%;border:1.5px solid #ffffff99}.well i.y{background:var(--on);border-color:var(--on)}
+.slot{margin-top:26px}.slot h2{margin:0 0 2px;display:flex;align-items:baseline;gap:8px}.slot h2 b{font-size:22px}
+.slot h2 .late{color:var(--warn);font-size:15px;margin-left:auto}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:66px;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0;overflow-wrap:anywhere}.row .n{display:block;font-weight:600;font-size:18px}.row .s{display:block;color:var(--dim);font-size:15px}
+/* 膠囊：沒吃是空殼，吃了填滿 */
+.cap{flex:none;width:58px;height:28px;border-radius:14px;border:2px solid var(--dim);background:var(--empty);overflow:hidden;position:relative}
+.cap::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--c) 50%,#fff 50%);transform:scaleX(0);transform-origin:left}
+.done .cap,.cap.full{border-color:var(--c)}.done .cap::before,.cap.full::before{transform:none}
+.just .cap::before{animation:fill .32s ease-out}@keyframes fill{from{transform:scaleX(0)}}
+.cap svg{position:absolute;right:6px;top:4px;width:16px;height:16px;display:none}.done .cap svg{display:block}
+@media (prefers-reduced-motion:reduce){.just .cap::before{animation:none}}
+.btn{border:0;border-radius:14px;background:var(--btn);color:#fff;font-weight:700;min-height:50px;padding:10px 18px;width:100%;margin-top:14px}
+.btn.alt{background:none;color:var(--ink);border:2px solid var(--line)}.btn.bad{background:none;color:var(--warn)}
+.link{border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px;padding:10px 0;min-height:44px}
+.note{border-left:4px solid var(--on);padding:2px 0 2px 12px;margin:18px 0;font-size:15px}
+nav{position:fixed;inset:auto 0 0;background:var(--sheet);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);display:flex;justify-content:center}
+nav button{flex:0 1 173px;border:0;background:none;min-height:60px;color:var(--dim)}
+nav button[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px var(--case)}
+.who{display:flex;gap:6px;margin:0 0 18px}.who button{flex:1;min-width:0;min-height:48px;border:0;border-bottom:3px solid var(--line);background:none;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who button[aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--case)}
+ol{padding-left:1.4em;margin:12px 0}li{margin:8px 0}
+/* 月曆 */
+.mh{display:flex;align-items:center;justify-content:space-between}.mh button{width:48px;height:48px;border:0;background:none;font-size:26px}.mh button:disabled{opacity:.25}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal span{font-size:14px;color:var(--dim)}
+.cal button{border:0;background:none;padding:4px 0;min-height:52px;border-radius:10px}.cal button:disabled{opacity:.35;cursor:default}
+.cal i{display:block;width:30px;height:12px;border-radius:6px;margin:3px auto 0;border:1.5px solid var(--line)}.cal .full i{background:var(--case);border-color:var(--case)}.cal .part i{background:linear-gradient(90deg,var(--case) 50%,transparent 50%);border-color:var(--case)}.cal .none i{border-color:var(--warn)}.cal .rest i{visibility:hidden}
+.key{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--c);border-radius:5px}
+dialog{border:0;padding:22px 18px calc(env(safe-area-inset-bottom) + 18px);background:var(--sheet);color:var(--ink);width:100%;max-width:520px;max-height:92dvh;margin:auto auto 0;border-radius:20px 20px 0 0;overflow:auto}
+dialog::backdrop{background:#0b152bb0}dialog h1{font-size:24px;margin-bottom:10px}
+label,fieldset{display:block;border:0;padding:0;margin:16px 0 0;min-width:0;font-weight:600}legend{padding:0}
+input[type=text],input[type=date],input[type=time]{display:block;width:100%;min-height:48px;margin-top:6px;border:2px solid var(--line);border-radius:12px;background:var(--empty);padding:8px 12px;font-weight:400;font-size:17px;-webkit-appearance:none;appearance:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{border:2px solid var(--line);border-radius:22px;background:none;min-height:44px;padding:6px 14px;font-weight:400}.chip[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:700}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.days .chip{padding:0}
+.time{display:flex;gap:8px;align-items:center}.time button{border:0;background:none;min-width:56px;min-height:48px;margin-top:6px;color:var(--dim)}
+.err{color:var(--warn);font-weight:600;min-height:1.5em;margin-top:10px}
+#toast{pointer-events:none;z-index:2;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 76px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:14px;max-width:90vw;width:max-content;visibility:hidden}#toast.on{visibility:visible}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav aria-label="主選單" id="nav"></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script>
+'use strict';
+// 吃了沒：獨立的小工具，資料存在這支手機（localStorage 的 meds.v1），與 FitLog 的資料完全分開。
+// 開了同步才會另外存到使用者自己的 Google 試算表（sync-script.txt）；每個人只寫自己那一份，別人的只能看。
+// items：{id,name,kind,dose,times[],days[0-6],start,end,prn,paused,deleted,color}
+// log：{date:[{id,t,at}]}，t 是預定時間（需要時才吃的是空字串），at 是實際按下的時間（補記為 null）
+// plan：{date:[{id,t}]}，過去每一天「當時」該吃的項目。改了時間或刪掉項目，以前的紀錄不會跟著變
+const KEY = 'meds.v1', WD = '日一二三四五六', COLORS = ['#E4572E', '#2E9E6B', '#8A5BD1', '#D9961A', '#D6457F', '#2389B8'];
+const PRESETS = ['維他命 B 群', '維他命 C', '維他命 D', '魚油', '益生菌', '鈣片', '鐵劑', '葉酸'];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const p2 = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const toD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const add = (s, n) => { const d = toD(s); d.setDate(d.getDate() + n); return ymd(d); };
+const today = () => ymd(new Date());
+const hm = (x) => { const d = new Date(x); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const md = (s) => { const d = toD(s); return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; };
+const part = (t) => { const h = +t.slice(0, 2); return h < 4 ? '半夜' : h < 11 ? '早上' : h < 14 ? '中午' : h < 17 ? '下午' : h < 21 ? '晚上' : '睡前'; };
+const reD = /^\d{4}-\d\d-\d\d$/, reT = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// 讀取與還原共用：格式不對的欄位丟掉，不讓壞檔案弄壞畫面
+function clean(x) {
+  if (!x || typeof x !== 'object' || !Array.isArray(x.items)) return null;
+  const o = { v: 1, items: [], log: {}, plan: {}, frozen: reD.test(x.frozen) ? x.frozen : null };
+  for (const i of x.items) if (i && i.id && i.name) o.items.push({
+    id: String(i.id), name: String(i.name), kind: i.kind === 'med' ? 'med' : 'sup', dose: String(i.dose || ''),
+    times: (Array.isArray(i.times) ? i.times : []).filter((t) => reT.test(t)), days: (Array.isArray(i.days) ? i.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 7),
+    start: reD.test(i.start) ? i.start : today(), end: reD.test(i.end) ? i.end : '', prn: !!i.prn, paused: !!i.paused, deleted: !!i.deleted, color: COLORS.includes(i.color) ? i.color : COLORS[0] });
+  const ids = new Set(o.items.map((i) => i.id));
+  for (const k of ['log', 'plan']) for (const [d, l] of Object.entries(x[k] || {})) if (reD.test(d) && Array.isArray(l)) {
+    const r = l.filter((e) => e && ids.has(e.id) && (e.t === '' || reT.test(e.t))).map((e) => k === 'log' ? { id: e.id, t: e.t, at: Number.isFinite(e.at) ? e.at : null } : { id: e.id, t: e.t });
+    if (r.length) o[k][d] = r;
+  }
+  return o;
+}
+const blank = () => ({ v: 1, items: [], log: {}, plan: {}, frozen: null });
+let broken = false;
+function load() { try { const r = localStorage.getItem(KEY); if (!r) return blank(); const c = clean(JSON.parse(r)); if (c) return c; throw 0; } catch { broken = true; return blank(); } }
+let db = load(), tab = 'today', sel = today(), month = today().slice(0, 7), draft = null, just = '', lastDay = today();
+if (broken) try { const r = localStorage.getItem(KEY); if (r) localStorage.setItem(KEY + '.broken', r); } catch {}
+function save(quiet) { if (!quiet && sync) { sync.dirty = true; seq++; saveSync(); later(1200); } try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('存不進去：手機空間不足，或正在用無痕模式'); } }
+
+// ---- 同步 ----
+// sync：{dep 部署代號, id 我的代號, name, rev, dirty 有還沒送出的修改, others:[{id,name,rev,seen,doc}]}
+const SKEY = 'meds.sync', reDep = /^[\w-]{20,200}$/;
+let sync = loadSync(), seq = 0, busy = false, timer = 0, fail = '', view = 'me', found = null;
+function loadSync() { try { const x = JSON.parse(localStorage.getItem(SKEY)); return x && reDep.test(x.dep) && /^p[a-z0-9]{6,30}$/.test(x.id) ? { ...x, others: cleanOthers(x.others, []) } : null; } catch { return null; } }
+function saveSync() { try { sync ? localStorage.setItem(SKEY, JSON.stringify(sync)) : localStorage.removeItem(SKEY); } catch {} }
+function cleanOthers(l, old) { return (Array.isArray(l) ? l : []).map((o) => { const prev = old.find((x) => x.id === o.id); return { id: String(o.id), name: String(o.name || '對方'), rev: o.rev, seen: +o.seen || 0, doc: o.doc ? clean(o.doc) || blank() : prev?.doc || blank() }; }); }
+async function call(dep, body) { // text/plain 才不會觸發瀏覽器的預檢，Apps Script 不支援預檢
+  const res = await fetch(`https://script.google.com/macros/s/${dep}/exec`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', signal: AbortSignal.timeout?.(25000) });
+  let j; try { j = JSON.parse(await res.text()); } catch { throw new Error('setup'); }
+  if (!j.ok) throw new Error(j.error); return j;
+}
+// 同一個人換手機或用兩支手機時才會用到：兩邊的紀錄都留下
+function merge(cloud, local) {
+  const o = clean(cloud) || blank(), ids = new Set(local.items.map((i) => i.id));
+  o.items = [...o.items.filter((i) => !ids.has(i.id)), ...local.items];
+  for (const k of ['log', 'plan']) for (const [d, l] of Object.entries(local[k])) { const c = o[k][d] ||= []; for (const e of l) if (!c.some((x) => x.id === e.id && x.t === e.t && (e.t || x.at === e.at))) c.push(e); }
+  if (local.frozen && (!o.frozen || local.frozen > o.frozen)) o.frozen = local.frozen;
+  return o;
+}
+function later(ms) { clearTimeout(timer); timer = setTimeout(doSync, ms); }
+async function doSync() {
+  if (!sync || busy) return; busy = true; clearTimeout(timer);
+  const s = sync, at = seq;
+  // 每次送出都自己編版本號並先記下來：回應在路上遺失時，才認得出雲端那份其實是自己剛送的，不必合併
+  const next = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  if (s.dirty) { s.sent = [...(s.sent || []), next].slice(-20); saveSync(); }
+  try {
+    const j = await call(s.dep, { me: { id: s.id, name: s.name, base: s.rev, next, doc: s.dirty ? db : null }, have: Object.fromEntries(s.others.map((o) => [o.id, o.rev])) });
+    if (sync !== s) return; // 途中停止同步了
+    fail = '';
+    if (j.me.doc && s.sent?.includes(j.me.rev)) s.dirty = true;
+    else if (j.me.doc) { if (s.dirty || seq !== at) { db = merge(j.me.doc, db); s.dirty = true; } else db = clean(j.me.doc) || db; freeze(); save(true); }
+    else if (!j.me.rev) s.dirty = true;
+    else if (seq === at) s.dirty = false;
+    s.rev = j.me.rev; s.others = cleanOthers(j.people, s.others);
+    if (view !== 'me' && !s.others.some((o) => o.id === view)) view = 'me';
+    saveSync(); render();
+  } catch (e) { if (sync === s) { fail = e.message === 'setup' ? '同步網址沒有回應正確的內容，請檢查部署設定' : '目前連不上，紀錄先存在手機，連上後會自動補傳'; render(); } }
+  finally { busy = false; if (sync?.dirty) later(fail ? 30000 : 500); }
+}
+const other = () => view === 'me' ? null : sync?.others.find((o) => o.id === view);
+// 暫時換成對方的資料來算畫面；對方的手機沒開時，過去幾天的清單由這裡補算（不存回去）
+function as(o, fn) { if (!o) return fn(); const mine = db; db = o.doc; try { freeze(true); return fn(); } finally { db = mine; } }
+
+const item = (id) => db.items.find((i) => i.id === id);
+const live = (d) => db.items.filter((i) => !i.deleted && !i.paused && !i.prn && i.start <= d && (!i.end || i.end >= d) && i.days.includes(toD(d).getDay())).flatMap((i) => i.times.map((t) => ({ id: i.id, t })));
+// 把昨天以前的「該吃清單」定下來；任何修改之前都要先跑
+function freeze(temp) {
+  const y = add(today(), -1);
+  if (!db.items.length) return;
+  let d = db.frozen ? add(db.frozen, 1) : db.items.map((i) => i.start).sort()[0];
+  if (d > y) return;
+  for (; d <= y; d = add(d, 1)) { const l = live(d); if (l.length) db.plan[d] = l; }
+  db.frozen = y; if (!temp) save();
+}
+const logs = (d) => db.log[d] || [];
+const taken = (d, id, t) => logs(d).find((e) => e.id === id && e.t === t);
+function doses(d) { // 該吃的，加上已經記錄但後來改掉時間的
+  const l = (d < today() ? db.plan[d] || [] : live(d)).slice();
+  for (const e of logs(d)) if (e.t && !l.some((x) => x.id === e.id && x.t === e.t)) l.push({ id: e.id, t: e.t });
+  return l.sort((a, b) => a.t.localeCompare(b.t));
+}
+const count = (d) => { const l = doses(d); return [l.filter((x) => taken(d, x.id, x.t)).length, l.length]; };
+const isLate = (d, t) => d < today() || (d === today() && t < hm(Date.now() - 30 * 6e4));
+
+const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const cap = (i, full) => `<span class="cap${full ? ' full' : ''}" style="--c:${i.color}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="#17264A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+
+function who() {
+  if (!sync?.others.length) return '';
+  const st = (o) => as(o, () => { const [a, b] = count(today()); return b ? ` ${a}/${b}` : ''; });
+  return `<div class="who" role="group" aria-label="看誰的紀錄">${[{ id: 'me', name: '我' }, ...sync.others].map((o) => `<button data-a="view" data-v="${esc(o.id)}" data-k="v${esc(o.id)}" aria-pressed="${o.id === view}">${esc(o.name)}${st(o.id === 'me' ? null : o)}</button>`).join('')}</div>`;
+}
+function vToday() {
+  const ro = other();
+  const t = today(), list = doses(sel), [n, all] = count(sel), isT = sel === t;
+  const end = sel < add(t, -6) ? sel : t;
+  const lids = [...Array(7)].map((_, k) => { const d = add(end, k - 6), l = doses(d), c = count(d);
+    return `<button class="lid" data-a="day" data-v="${d}" data-k="lid${d}" aria-pressed="${d === sel}" aria-label="${md(d)}，吃了 ${c[0]}／${c[1]}">${d === t ? '今天' : WD[toD(d).getDay()]}<span class="well">${l.slice(0, 6).map((x) => `<i class="${taken(d, x.id, x.t) ? 'y' : ''}"></i>`).join('')}</span></button>`; }).join('');
+  const day = (ro ? esc(ro.name) : '') + (isT ? '今天' : md(sel) + ' ');
+  const title = !db.items.some((i) => !i.deleted) ? '吃了沒？' : !all ? `${day}沒有排要吃的` : n === all ? `${day}都吃完了` : n ? `${day}還有 ${all - n} 份沒吃` : `${day}有 ${all} 份要吃`;
+  let h = `<h1>${title}</h1>`;
+  if (ro) h += `<p class="dim" style="margin-top:-12px">${ro.seen ? `${esc(ro.name)}的手機上次同步：${ymd(new Date(ro.seen)) === t ? '今天' : md(ymd(new Date(ro.seen)))} ${hm(ro.seen)}` : ''}</p>`;
+  if (fail) h += `<p class="note">${fail}</p>`;
+  if (ro && !db.items.some((i) => !i.deleted)) return h + `<p>${esc(ro.name)}還沒有加入要吃的項目。</p>`;
+  if (broken) h += `<p class="note">之前的資料讀不出來，已另外保留一份。有備份的話，可以到「清單」還原。</p>`;
+  if (isIOS && !standalone()) h += `<p class="note"><b>先加到主畫面再開始記。</b><br>在 Safari 按分享鈕，選「加入主畫面」，以後都從主畫面打開。只在 Safari 裡用，紀錄可能過幾天就被系統清掉。</p>`;
+  if (!db.items.some((i) => !i.deleted)) return h + `<p>把每天要吃的保健食品和藥加進來，吃完點一下就記好了。</p><button class="btn" data-a="new">新增第一項</button>${sync ? '' : '<button class="btn alt" data-a="join">我有邀請碼</button><p class="dim">資料只存在這支手機。開啟同步後，才會存到共用的 Google 試算表。</p>'}`;
+  h += `<div class="case">${lids}</div>`;
+  for (const s of [...new Set(list.map((x) => x.t))]) {
+    const g = list.filter((x) => x.t === s), miss = g.some((x) => !taken(sel, x.id, x.t));
+    h += `<section class="slot"><h2><b>${s}</b>${part(s)}${miss && isLate(sel, s) ? `<span class="late">還有 ${g.filter((x) => !taken(sel, x.id, x.t)).length} 份沒吃</span>` : ''}</h2>`;
+    for (const x of g) { const i = item(x.id), e = taken(sel, x.id, x.t), k = x.id + '@' + x.t;
+      h += `<${ro ? 'div' : 'button'} class="row${e ? ' done' : ''}${just === k ? ' just' : ''}" ${ro ? '' : 'data-a="tick"'} data-id="${esc(x.id)}" data-t="${x.t}" data-k="${esc(k)}" ${ro ? '' : `aria-pressed="${!!e}"`}><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${e ? (e.at ? hm(e.at) + ' 吃了' : '補記：有吃') : [ro && '還沒吃', esc(i.dose) || (ro ? '' : '點一下記錄')].filter(Boolean).join('，')}</span></span>${cap(i)}</${ro ? 'div' : 'button'}>`; }
+    h += '</section>';
+  }
+  const prn = db.items.filter((i) => i.prn && ((!i.deleted && !i.paused && isT) || logs(sel).some((e) => e.id === i.id && !e.t)));
+  if (prn.length) {
+    h += `<section class="slot"><h2>需要時才吃</h2>`;
+    for (const i of prn) {
+      const es = logs(sel).filter((e) => e.id === i.id && !e.t), prev = lastPrn(i.id);
+      h += `<div class="row"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${[esc(i.dose), prev ? `上次 ${ymd(new Date(prev)) === t ? '今天' : md(ymd(new Date(prev)))} ${hm(prev)}` : '還沒吃過'].filter(Boolean).join('，')}</span>${es.map((e) => ro ? `<span class="s">${hm(e.at)} 吃了</span>` : `<button class="link" data-a="unprn" data-id="${esc(i.id)}" data-v="${e.at}">${hm(e.at)} 吃了，刪除這筆</button>`).join('<br>')}</span>${isT && !i.deleted && !ro ? `<button class="chip" data-a="prn" data-id="${esc(i.id)}" data-k="prn${esc(i.id)}">剛吃了</button>` : ''}</div>`; }
+    h += '</section>';
+  }
+  if (!ro && list.some((x) => item(x.id).kind === 'med' && !taken(sel, x.id, x.t) && isLate(sel, x.t))) h += `<p class="note">藥忘了吃，先別自己補兩份。看藥袋說明，或問醫師、藥師。</p>`;
+  if (!isT) h += `<button class="btn alt" data-a="day" data-v="${t}">回到今天</button>`;
+  if (ro) return h + (isT && n < all ? `<button class="btn" data-a="nudge">傳訊息提醒${esc(ro.name)}</button>` : '');
+  if (all || logs(sel).length) h += `<button class="btn alt" data-a="share">把${isT ? '今天' : '這天'}的紀錄傳給別人</button>`;
+  return h;
+}
+const lastPrn = (id) => Math.max(0, ...Object.values(db.log).flat().filter((e) => e.id === id && !e.t && e.at).map((e) => e.at)) || null;
+
+function vLog() {
+  const t = today(), [y, m] = month.split('-').map(Number), first = new Date(y, m - 1, 1, 12), n = new Date(y, m, 0).getDate();
+  let c = [...WD].map((w) => `<span>${w}</span>`).join('') + '<span></span>'.repeat(first.getDay());
+  for (let k = 1; k <= n; k++) { const d = `${month}-${p2(k)}`, [a, b] = d > t ? [0, 0] : count(d), s = !b ? 'rest' : a === b ? 'full' : a ? 'part' : d === t ? 'today' : 'none';
+    c += `<button class="${s}" data-a="open" data-v="${d}" ${d > t ? 'disabled' : ''} aria-label="${md(d)}，吃了 ${a}／${b}">${k}<i></i></button>`; }
+  const st = {};
+  for (let k = 0; k < 30; k++) { const d = add(t, -k); for (const x of doses(d)) { const e = taken(d, x.id, x.t); if (d === t && !e && !isLate(d, x.t)) continue; const o = st[x.id] ||= [0, 0]; o[1]++; if (e) o[0]++; } }
+  const rows = db.items.filter((i) => st[i.id]).map((i) => { const [a, b] = st[i.id]; return `<div class="row"><span class="t"><span class="n">${esc(i.name)}${i.deleted ? '（已刪除）' : ''}</span><span class="s">該吃 ${b} 次，吃了 ${a} 次</span><span class="bar" style="display:block;--c:${i.color}"><i style="width:${a / b * 100}%"></i></span></span></div>`; }).join('');
+  return `<h1>紀錄</h1><div class="mh"><button data-a="mon" data-v="-1" data-k="m-" aria-label="上個月">‹</button><b>${y} 年 ${m} 月</b><button data-a="mon" data-v="1" data-k="m+" aria-label="下個月" ${month >= t.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+  <div class="cal">${c}</div><div class="cal key dim"><div class="full">全部吃了<i></i></div><div class="part">吃了一些<i></i></div><div class="none">都沒吃<i></i></div></div><p class="dim">點日期可以看當天${other() ? '' : '，也可以補記'}。</p>
+  <h2>最近 30 天</h2>${rows || '<p class="dim">開始記錄之後，這裡會列出每一項吃了幾次。</p>'}`;
+}
+
+const dayText = (i) => i.days.length === 7 ? '每天' : '每週' + [1, 2, 3, 4, 5, 6, 0].filter((d) => i.days.includes(d)).map((d) => WD[d]).join('、');
+function vList() {
+  const l = db.items.filter((i) => !i.deleted);
+  const ro = other(), tag = ro ? 'div' : 'button';
+  return `<h1>${ro ? esc(ro.name) + '的' : ''}清單</h1>${l.map((i) => `<${tag} class="row" ${ro ? '' : 'data-a="edit"'} data-id="${esc(i.id)}"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${i.paused ? '暫停中' : i.prn ? '需要時才吃' : `${dayText(i)} ${i.times.join('、')}`}${i.end ? `，${i.end < today() ? '已在' : '吃到'} ${md(i.end)}${i.end < today() ? '結束' : ''}` : ''}</span></span>${cap(i, !i.paused)}</${tag}>`).join('') || (ro ? '<p class="dim">還沒有項目。</p>' : '')}${ro ? '' : `
+  <button class="btn" data-a="new">新增一項</button>
+  <h2>準時提醒</h2><p>網頁自己沒辦法準時跳通知，所以把吃的時間加到手機行事曆，由行事曆提醒。</p><button class="btn alt" data-a="remind">設定提醒</button>
+  <h2>兩個人一起用</h2>${sync ? `<p>已開啟同步，你是「${esc(sync.name)}」。${sync.others.length ? `可以看到${sync.others.map((o) => `「${esc(o.name)}」`).join('、')}的紀錄，對方也看得到你的，但只能改自己的。` : '對方還沒加入，把邀請傳過去吧。'}</p>${fail ? `<p class="note">${fail}</p>` : ''}<button class="btn alt" data-a="invite">邀請對方</button><button class="btn alt" data-a="now">立即同步</button><button class="btn bad" data-a="leave">停止同步</button>` : `<p>各記各的，也能看到對方今天吃了沒。</p><button class="btn alt" data-a="setup">開始設定（一個人做就好）</button><button class="btn alt" data-a="join">我有邀請碼</button>`}
+  <h2>備份</h2><p class="dim">換手機或刪除 App 之前，先存一份備份。只會備份自己的紀錄。</p><button class="btn alt" data-a="backup">儲存備份檔</button><button class="btn alt" data-a="restore">從備份檔還原</button>`}`;
+}
+
+function render() {
+  const k = document.activeElement?.dataset?.k;
+  $('#app').innerHTML = who() + as(other(), { today: vToday, log: vLog, list: vList }[tab]);
+  $('#nav').innerHTML = [['today', '今天'], ['log', '紀錄'], ['list', '清單']].map(([v, n]) => `<button data-a="tab" data-v="${v}" data-k="tab${v}" ${v === tab ? 'aria-current="page"' : ''}>${n}</button>`).join('');
+  if (k) [...document.querySelectorAll('[data-k]')].find((e) => e.dataset.k === k)?.focus({ preventScroll: true });
+  just = '';
+}
+
+// ---- 新增／編輯 ----
+const chip = (a, v, on, n) => `<button type="button" class="chip" data-a="${a}" data-v="${esc(v)}" aria-pressed="${on}">${n}</button>`;
+function form() {
+  const d = draft;
+  $('#dlg').innerHTML = `<h1>${d.id ? '編輯' : '新增'}</h1>
+  <div class="chips" style="margin-top:0">${chip('kind', 'sup', d.kind === 'sup', '保健食品')}${chip('kind', 'med', d.kind === 'med', '藥')}</div>
+  <label>名稱<input type="text" id="fn" maxlength="40" autocomplete="off" value="${esc(d.name)}"></label>
+  ${!d.id && d.kind === 'sup' ? `<div class="chips">${PRESETS.map((p) => chip('preset', p, d.name === p, p)).join('')}</div>` : ''}
+  <label>份量和吃法（可不填）<input type="text" id="fd" maxlength="60" autocomplete="off" placeholder="例如：1 顆，飯後" value="${esc(d.dose)}"></label>
+  <fieldset><legend>什麼時候吃</legend><div class="chips">${chip('prnset', '', !d.prn, '固定時間')}${chip('prnset', '1', d.prn, '需要時才吃')}</div></fieldset>
+  ${d.prn ? '' : `<fieldset><legend>時間</legend>${d.times.map((t, k) => `<div class="time"><input type="time" data-ti="${k}" aria-label="第 ${k + 1} 個時間" value="${t}"><button type="button" data-a="deltime" data-v="${k}" ${d.times.length < 2 ? 'hidden' : ''}>移除</button></div>`).join('')}<button type="button" class="link" data-a="addtime">再加一個時間</button></fieldset>
+  <fieldset><legend>星期幾</legend><div class="chips days">${[1, 2, 3, 4, 5, 6, 0].map((n) => chip('dow', n, d.days.includes(n), WD[n])).join('')}</div></fieldset>
+  <label>吃到哪一天（長期吃就不用填）<input type="date" id="fe" value="${d.end}"></label>`}
+  <p class="err" id="err" role="alert"></p>
+  <button class="btn" data-a="saveitem" style="margin-top:0">儲存</button><button class="btn alt" data-a="close">取消</button>
+  ${d.id ? `<button class="btn alt" data-a="pause">${d.paused ? '恢復' : '暫停'}這一項</button><button class="btn bad" data-a="del">刪除這一項</button>` : ''}`;
+  if (!$('#dlg').open) $('#dlg').showModal();
+}
+function pull() { if (!draft || !$('#fn')) return; draft.name = $('#fn').value.trim(); draft.dose = $('#fd').value.trim(); if ($('#fe')) draft.end = $('#fe').value; document.querySelectorAll('[data-ti]').forEach((e) => { draft.times[e.dataset.ti] = e.value; }); }
+function reform() { const y = $('#dlg').scrollTop; form(); $('#dlg').scrollTop = y; }
+
+// ---- 提醒：同一個時間只建一個行事曆活動，標題不寫品名，鎖定畫面和共用行事曆看不到吃什麼 ----
+const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], TITLE = '吃了沒？該吃囉';
+function slots() {
+  const t = today(), m = {};
+  for (const i of db.items) if (!i.deleted && !i.paused && !i.prn && (!i.end || i.end >= t)) for (const h of i.times) {
+    const s = m[h] ||= { t: h, days: new Set(), end: '', open: false };
+    i.days.forEach((d) => s.days.add(d)); if (i.end) { if (i.end > s.end) s.end = i.end; } else s.open = true;
+  }
+  return Object.values(m).sort((a, b) => a.t.localeCompare(b.t)).map((s) => {
+    let d = t; while (!s.days.has(toD(d).getDay())) d = add(d, 1);
+    const c = (x) => x.replace(/[-:]/g, ''), q = new Date(toD(d)); q.setHours(+s.t.slice(0, 2), +s.t.slice(3) + 5, 0);
+    return { t: s.t, from: d, end: s.open ? '' : s.end, a: `${c(d)}T${c(s.t)}00`, b: `${c(ymd(q))}T${c(hm(q))}00`,
+      rule: (s.days.size === 7 ? 'FREQ=DAILY' : 'FREQ=WEEKLY;BYDAY=' + [...s.days].sort().map((n) => BY[n]).join(',')) + (s.open ? '' : `;UNTIL=${c(s.end)}T235959`) };
+  }).filter((s) => !s.end || s.from <= s.end);
+}
+function ics() {
+  const now = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), url = location.href.split(/[?#]/)[0];
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//chilemei//TW', 'CALSCALE:GREGORIAN', ...slots().flatMap((s) => ['BEGIN:VEVENT', `UID:${s.t.replace(':', '')}@chilemei`, `DTSTAMP:${now}`, `DTSTART:${s.a}`, `DTEND:${s.b}`, `RRULE:${s.rule}`, `SUMMARY:${TITLE}`, `URL:${url}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${TITLE}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR', ''].join('\r\n');
+}
+const gcal = (s) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: TITLE, dates: `${s.a}/${s.b}`, recur: 'RRULE:' + s.rule.replace(/(T235959)$/, '$1Z'), ctz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+function remind() {
+  const l = slots();
+  $('#dlg').innerHTML = `<h1>設定提醒</h1>${!l.length ? '<p>還沒有固定時間要吃的項目。先到清單新增，再回來設定。</p>' : `<p>會提醒的時間：<b>${l.map((s) => s.t).join('、')}</b></p>
+  <h2>手機內建行事曆</h2><p class="dim">下載後打開檔案，選「全部加入」。</p><button class="btn" data-a="ics">下載行事曆檔</button>
+  <h2>Google 日曆</h2><p class="dim">每個時間按一次，在打開的頁面按儲存。確認活動的通知設成「0 分鐘前」。</p><div class="chips">${l.map((s) => `<a class="chip" style="color:inherit;line-height:28px;text-decoration:none" target="_blank" rel="noopener" href="${esc(gcal(s))}">加入 ${s.t}</a>`).join('')}</div>
+  <h2>都加不進去的話</h2><p class="dim">在手機的「提醒事項」或「時鐘」，照上面的時間各設一個每天重複的提醒。</p>
+  <p class="note">提醒只看時間，不知道你吃了沒，所以吃過也會響。之後改了時間，要刪掉行事曆裡舊的「${TITLE}」，再加一次。</p>`}<button class="btn alt" data-a="close">關閉</button>`;
+  $('#dlg').showModal();
+}
+
+// ---- 同步的設定畫面 ----
+let script = '';
+function dlg(h) { $('#dlg').innerHTML = h; if (!$('#dlg').open) $('#dlg').showModal(); }
+function setup() {
+  fetch('sync-script.txt').then((r) => r.ok ? r.text() : '').then((x) => { script = x; }).catch(() => {});
+  dlg(`<h1>設定同步</h1><p>用你自己的 Google 帳號開一份試算表存資料。建議用電腦做，只要做一次，對方不用做。</p><ol>
+  <li>按下面的按鈕複製程式。<button class="btn alt" data-a="copyscript">複製程式</button></li>
+  <li>開啟 <a href="https://sheets.new" target="_blank" rel="noopener" style="color:inherit">sheets.new</a>，建立一份新的試算表，取名「吃了沒」。</li>
+  <li>選「擴充功能」裡的「Apps Script」，把原本的內容全部刪掉，貼上程式，按儲存。</li>
+  <li>按右上角「部署」，選「新增部署作業」，類型選「網頁應用程式」。「執行身分」選「我」，「誰可以存取」選「所有人」。</li>
+  <li>按「部署」並同意授權。Google 會警告應用程式未經驗證，因為這是你自己貼的程式，點「進階」再繼續。</li>
+  <li>複製「網頁應用程式」的網址，貼在下面。</li></ol>${joinForm('網頁應用程式的網址')}
+  <p class="dim">知道這個網址的人就能讀寫你們的紀錄，只傳給對方就好。</p>`);
+}
+const joinForm = (n, v = '') => `<label>${n}<input type="text" id="jc" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(v)}"></label><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:0" data-a="check">下一步</button><button class="btn alt" data-a="close">取消</button>`;
+function join(v) {
+  const wait = isIOS && !standalone();
+  dlg(`<h1>加入同步</h1>${wait ? `<p class="note"><b>先把「吃了沒」加到主畫面。</b><br>複製下面的邀請碼，在 Safari 按分享鈕，選「加入主畫面」。從主畫面打開後，按「我有邀請碼」貼上。</p>${v ? '<button class="btn" data-a="copycode">複製邀請碼</button>' : ''}` : ''}${joinForm('邀請碼', v)}`);
+}
+const depOf = (x) => { x = x.trim(); const m = x.match(/\/macros\/s\/([\w-]+)/) || x.match(/#join=([\w-]+)/) || [0, x]; return reDep.test(m[1]) ? m[1] : ''; };
+async function check() {
+  const dep = depOf($('#jc').value), err = $('#err'); if (!dep) { err.textContent = '網址或邀請碼不完整，請重新複製'; return; }
+  err.textContent = '連線中…';
+  try { found = { dep, people: cleanOthers((await call(dep, {})).people, []) }; } catch (e) { if (err.isConnected) err.textContent = e.message === 'setup' || e.name === 'TypeError' ? '連不上。請確認網路，以及部署時「誰可以存取」選的是「所有人」' : '連不上，請再試一次'; return; }
+  if (!err.isConnected) return;
+  dlg(`<h1>你是誰？</h1><label>第一次加入，填你的名字<input type="text" id="jn" maxlength="20" autocomplete="off" placeholder="對方會看到這個名字"></label><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:0" data-a="joinas" data-v="">加入</button>
+  ${found.people.length ? `<h2>換手機或重新安裝</h2><p class="dim">選自己原本的名字，紀錄會接回來。不要選對方的。</p><div class="chips">${found.people.map((o) => `<button class="chip" data-a="joinas" data-v="${esc(o.id)}">我是${esc(o.name)}</button>`).join('')}</div>` : ''}<button class="btn alt" data-a="close">取消</button>`);
+}
+const appUrl = () => location.href.split(/[?#]/)[0];
+async function copy(x, ok) { try { await navigator.clipboard.writeText(x); toast(ok); } catch { toast('複製失敗，請再按一次'); } }
+
+// ---- 分享、備份 ----
+function summary(d) {
+  const l = doses(d).map((x) => { const e = taken(d, x.id, x.t); return `${e ? '✅' : '⬜'} ${x.t} ${item(x.id).name}${e ? (e.at ? `（${hm(e.at)} 吃了）` : '（補記）') : '（還沒吃）'}`; });
+  for (const e of logs(d)) if (!e.t) l.push(`✅ ${hm(e.at)} ${item(e.id).name}（需要時）`);
+  return `${md(d)} 吃了沒\n` + l.join('\n');
+}
+async function share(text) {
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('已複製，貼到聊天室就能傳'); } catch { toast('這個瀏覽器不能分享，請改用截圖'); }
+}
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+async function backup() {
+  const name = `吃了沒-${today()}.json`, text = JSON.stringify(db);
+  const f = new File([text], name, { type: 'application/json' });
+  if (isIOS && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  download(name, text, 'application/json');
+}
+$('#file').onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  let x = null; try { x = clean(JSON.parse(await f.text())); } catch {}
+  if (!x) return toast('這不是「吃了沒」的備份檔');
+  if (!confirm(`備份檔裡有 ${x.items.filter((i) => !i.deleted).length} 項、${Object.keys(x.log).length} 天的紀錄。還原會取代手機上現在的資料，要繼續嗎？`)) return;
+  db = x; broken = false; freeze(); save(); render(); toast('已還原');
+};
+let tt; function toast(s) { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
+function unlog(d, f) { db.log[d] = logs(d).filter((e) => !f(e)); if (!db.log[d].length) delete db.log[d]; }
+
+const act = {
+  view: (v) => { view = v; if (tab === 'today') sel = today(); doSync(); },
+  nudge: () => { const o = other(); share(as(o, () => `該吃囉！還沒吃的有：${doses(today()).filter((x) => !taken(today(), x.id, x.t)).map((x) => `${x.t} ${item(x.id).name}`).join('、')}`)); return false; },
+  setup: () => { setup(); return false; }, join: () => { join(''); return false; }, check: () => { check(); return false; },
+  copyscript: () => { script ? copy(script, '已複製程式') : toast('程式還在下載，請過幾秒再按'); return false; },
+  copycode: () => { copy($('#jc').value, '已複製邀請碼'); return false; },
+  joinas: (v) => {
+    const old = found.people.find((o) => o.id === v), name = old ? old.name : $('#jn').value.trim();
+    if (!name) { $('#err').textContent = '請填名字'; return false; }
+    if (old && !confirm(`確定你是「${name}」嗎？這支手機之後記的都會算在「${name}」名下。`)) return false;
+    sync = { dep: found.dep, id: v || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), name, rev: null, dirty: true, others: [] };
+    saveSync(); $('#dlg').close(); toast('已加入同步'); navigator.storage?.persist?.().catch(() => {}); doSync();
+  },
+  invite: () => { share(`一起用「吃了沒」記錄保健食品和藥\n${appUrl()}#join=${sync.dep}\n\n邀請碼：\n${sync.dep}`); return false; },
+  now: () => { doSync().then(() => toast(fail || '已同步')); return false; },
+  leave: () => { if (!confirm('停止後，這支手機上的紀錄會留著，但不再和對方同步。已經同步過的資料仍在試算表裡。要停止嗎？')) return false; sync = null; view = 'me'; fail = ''; saveSync(); },
+  tab: (v) => { tab = v; if (v === 'today') sel = today(); scrollTo(0, 0); },
+  day: (v) => { sel = v; }, open: (v) => { sel = v; tab = 'today'; scrollTo(0, 0); },
+  mon: (v) => { const [y, m] = month.split('-').map(Number); month = ymd(new Date(y, m - 1 + +v, 1, 12)).slice(0, 7); },
+  tick: (_, { id, t }) => {
+    const e = taken(sel, id, t);
+    if (e) { if (!confirm(`要取消「${item(id).name}」這筆紀錄嗎？`)) return false; unlog(sel, (x) => x.id === id && x.t === t); }
+    else { (db.log[sel] ||= []).push({ id, t, at: sel === today() ? Date.now() : null }); just = id + '@' + t; }
+    save();
+  },
+  prn: (_, { id }) => { (db.log[today()] ||= []).push({ id, t: '', at: Date.now() }); save(); toast('記好了'); },
+  unprn: (v, { id }) => { if (!confirm('要刪除這筆紀錄嗎？')) return false; unlog(sel, (x) => x.id === id && !x.t && x.at === +v); save(); },
+  share: () => { share(summary(sel)); return false; },
+  new: () => { draft = { name: '', kind: 'sup', dose: '', times: ['08:00'], days: [0, 1, 2, 3, 4, 5, 6], end: '', prn: false }; form(); return false; },
+  edit: (_, { id }) => { draft = structuredClone(item(id)); if (!draft.times.length) draft.times = ['08:00']; if (!draft.days.length) draft.days = [0, 1, 2, 3, 4, 5, 6]; form(); return false; },
+  kind: (v) => { pull(); draft.kind = v; reform(); return false; },
+  preset: (v) => { pull(); draft.name = v; reform(); return false; },
+  prnset: (v) => { pull(); draft.prn = !!v; reform(); return false; },
+  dow: (v) => { pull(); const n = +v; draft.days = draft.days.includes(n) ? draft.days.filter((x) => x !== n) : [...draft.days, n]; reform(); return false; },
+  addtime: () => { pull(); draft.times.push(['08:00', '12:30', '18:30', '22:00'].find((t) => !draft.times.includes(t)) || '12:00'); reform(); return false; },
+  deltime: (v) => { pull(); draft.times.splice(+v, 1); reform(); return false; },
+  saveitem: () => {
+    pull(); const d = draft, err = !d.name ? '請填名稱' : d.prn ? '' : d.times.some((t) => !reT.test(t)) ? '請選好時間' : !d.days.length ? '至少選一天' : d.end && d.end < today() && d.end !== item(d.id)?.end ? '結束日期已經過了，請重選' : '';
+    if (err) { $('#err').textContent = err; $('#err').scrollIntoView({ block: 'center' }); return false; }
+    d.times = [...new Set(d.times)].sort(); if (d.prn) d.end = '';
+    const before = slots().map((s) => s.t + s.rule).join(), hadItems = db.items.length > 0;
+    if (d.id) Object.assign(item(d.id), d);
+    else db.items.push({ ...d, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), start: today(), paused: false, deleted: false, color: COLORS[db.items.length % COLORS.length] });
+    save(); $('#dlg').close(); navigator.storage?.persist?.().catch(() => {});
+    toast(before === slots().map((s) => s.t + s.rule).join() ? '已儲存' : hadItems ? '已儲存。吃的時間變了，行事曆提醒要重新加入' : '已儲存。到「清單」可以設定提醒');
+  },
+  pause: () => { const i = item(draft.id); i.paused = !i.paused; save(); $('#dlg').close(); toast(i.paused ? '已暫停。行事曆提醒要自己刪' : '已恢復'); },
+  del: () => { const i = item(draft.id); if (!confirm(`要刪除「${i.name}」嗎？以前吃過的紀錄會留著。`)) return false; i.deleted = true; save(); $('#dlg').close(); toast('已刪除。行事曆提醒要自己刪'); },
+  close: () => { $('#dlg').close(); return false; },
+  remind: () => { remind(); return false; }, ics: () => { download('吃了沒提醒.ics', ics(), 'text/calendar'); return false; },
+  backup: () => { backup(); return false; }, restore: () => { $('#file').click(); return false; },
+};
+// 跨過午夜：先定住昨天，原本停在「今天」的畫面換到新的一天
+function roll() { freeze(); const t = today(); if (t === lastDay) return false; if (sel === lastDay) sel = t; lastDay = t; return true; }
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-a]'); if (!b) return;
+  if (roll() && b.dataset.a === 'tick') { render(); return toast('已經換日，請再點一次'); }
+  if (act[b.dataset.a](b.dataset.v, b.dataset) !== false) render();
+});
+$('#dlg').addEventListener('close', () => { draft = null; $('#dlg').innerHTML = ''; });
+addEventListener('storage', (e) => { if (e.key === SKEY) { sync = loadSync(); if (!other()) view = 'me'; render(); } if (e.key === KEY) { db = load(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); doSync(); } });
+setInterval(() => { if (!document.hidden) { roll(); if (tab === 'today') render(); doSync(); } }, 6e4);
+freeze(); render(); doSync();
+addEventListener('online', doSync);
+function hash() { const m = location.hash.match(/^#join=([\w-]+)$/); if (!m) return; history.replaceState(null, '', appUrl()); if (sync) toast('這支手機已經開啟同步了'); else join(m[1]); }
+addEventListener('hashchange', hash); hash();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
