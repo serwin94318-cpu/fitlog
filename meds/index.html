@@ -61,7 +61,7 @@ ol{padding-left:1.4em;margin:12px 0}li{margin:8px 0}
 .key{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--c);border-radius:5px}
 dialog{border:0;padding:22px 18px calc(env(safe-area-inset-bottom) + 18px);background:var(--sheet);color:var(--ink);width:100%;max-width:520px;max-height:92dvh;margin:auto auto 0;border-radius:20px 20px 0 0;overflow:auto}
-dialog::backdrop{background:#0b152bb0}dialog h1{font-size:24px;margin-bottom:10px}
+dialog::backdrop{background:#0b152bb0}dialog h1{outline:0;font-size:24px;margin-bottom:10px}
 label,fieldset{display:block;border:0;padding:0;margin:16px 0 0;min-width:0;font-weight:600}legend{padding:0}
 input[type=text],input[type=date],input[type=time]{display:block;width:100%;min-height:48px;margin-top:6px;border:2px solid var(--line);border-radius:12px;background:var(--empty);padding:8px 12px;font-weight:400;font-size:17px;-webkit-appearance:none;appearance:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -83,6 +83,8 @@ input[type=text],input[type=date],input[type=time]{display:block;width:100%;min-
 // 吃了沒：獨立的小工具，資料存在這支手機（localStorage 的 meds.v1），與 FitLog 的資料完全分開。
 // 開了同步才會另外存到使用者自己的 Google 試算表（sync-script.txt）；每個人只寫自己那一份，別人的只能看。
 // items：{id,name,kind,dose,times[],days[0-6],start,end,prn,paused,deleted,color}
+// times 可以是 'HH:MM'，也可以是 FLEX 的代號（睡醒、第一餐後……沒有固定幾點）；by：{代號:'HH:MM'} 是這些時段最晚幾點還沒吃就提醒
+// 一天從凌晨 DAY_START 點開始算，半夜才睡的人「睡前」吃的才會記在同一天
 // log：{date:[{id,t,at}]}，t 是預定時間（需要時才吃的是空字串），at 是實際按下的時間（補記為 null）
 // plan：{date:[{id,t}]}，過去每一天「當時」該吃的項目。改了時間或刪掉項目，以前的紀錄不會跟著變
 const KEY = 'meds.v1', WD = '日一二三四五六', COLORS = ['#E4572E', '#2E9E6B', '#8A5BD1', '#D9961A', '#D6457F', '#2389B8'];
@@ -93,29 +95,34 @@ const p2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const toD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 const add = (s, n) => { const d = toD(s); d.setDate(d.getDate() + n); return ymd(d); };
-const today = () => ymd(new Date());
+const DAY_START = 4, today = () => ymd(new Date(Date.now() - DAY_START * 36e5));
 const hm = (x) => { const d = new Date(x); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 const md = (s) => { const d = toD(s); return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; };
 const part = (t) => { const h = +t.slice(0, 2); return h < 4 ? '半夜' : h < 11 ? '早上' : h < 14 ? '中午' : h < 17 ? '下午' : h < 21 ? '晚上' : '睡前'; };
-const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+// 沒有固定幾點的時段。pos 是畫面上的排序位置（從 DAY_START 起算的分鐘數），by 是預設的最晚時間
+const FLEX = { wake: { n: '睡醒', pos: -1, by: '11:00' }, meal1: { n: '第一餐後', pos: 270, by: '13:00' }, lunch: { n: '午餐後', pos: 540, by: '15:00' }, dinner: { n: '晚餐後', pos: 900, by: '21:00' }, bed: { n: '睡前', pos: 1440, by: '23:30' } };
+const isFlex = (t) => Object.keys(FLEX).includes(t), okT = (t) => isFlex(t) || reT.test(t), label = (t) => isFlex(t) ? FLEX[t].n : t;
+const mins = (t) => (+t.slice(0, 2) * 60 + +t.slice(3) - DAY_START * 60 + 1440) % 1440; // 從一天的開始起算
+const clock = (t) => isFlex(t) ? db.by[t] || FLEX[t].by : t, pos = (t) => isFlex(t) ? FLEX[t].pos : mins(t), byPos = (a, b) => pos(a) - pos(b);
 const reD = /^\d{4}-\d\d-\d\d$/, reT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // 讀取與還原共用：格式不對的欄位丟掉，不讓壞檔案弄壞畫面
 function clean(x) {
   if (!x || typeof x !== 'object' || !Array.isArray(x.items)) return null;
-  const o = { v: 1, items: [], log: {}, plan: {}, frozen: reD.test(x.frozen) ? x.frozen : null };
+  const o = { v: 1, items: [], log: {}, plan: {}, by: {}, frozen: reD.test(x.frozen) ? x.frozen : null };
+  for (const k of Object.keys(FLEX)) if (reT.test(x.by?.[k])) o.by[k] = x.by[k];
   for (const i of x.items) if (i && i.id && i.name) o.items.push({
     id: String(i.id), name: String(i.name), kind: i.kind === 'med' ? 'med' : 'sup', dose: String(i.dose || ''),
-    times: [...new Set((Array.isArray(i.times) ? i.times : []).filter((t) => reT.test(t)))], days: (Array.isArray(i.days) ? i.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 7),
+    times: [...new Set((Array.isArray(i.times) ? i.times : []).filter(okT))], days: (Array.isArray(i.days) ? i.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 7),
     start: reD.test(i.start) ? i.start : today(), end: reD.test(i.end) ? i.end : '', prn: !!i.prn, paused: !!i.paused, deleted: !!i.deleted, color: COLORS.includes(i.color) ? i.color : COLORS[0] });
   const ids = new Set(o.items.map((i) => i.id));
   for (const k of ['log', 'plan']) for (const [d, l] of Object.entries(x[k] || {})) if (reD.test(d) && Array.isArray(l)) {
-    const r = l.filter((e) => e && ids.has(e.id) && (e.t === '' || reT.test(e.t))).map((e) => k === 'log' ? { id: e.id, t: e.t, at: Number.isFinite(e.at) ? e.at : null } : { id: e.id, t: e.t });
+    const r = l.filter((e) => e && ids.has(e.id) && (e.t === '' || okT(e.t))).map((e) => k === 'log' ? { id: e.id, t: e.t, at: Number.isFinite(e.at) ? e.at : null } : { id: e.id, t: e.t });
     if (r.length) o[k][d] = r;
   }
   return o;
 }
-const blank = () => ({ v: 1, items: [], log: {}, plan: {}, frozen: null });
+const blank = () => ({ v: 1, items: [], log: {}, plan: {}, by: {}, frozen: null });
 let broken = false;
 function load() { try { const r = localStorage.getItem(KEY); if (!r) return blank(); const c = clean(JSON.parse(r)); if (c) return c; throw 0; } catch { broken = true; return blank(); } }
 let db = load(), tab = 'today', sel = today(), month = today().slice(0, 7), draft = null, just = '', lastDay = today();
@@ -140,6 +147,7 @@ async function call(dep, body, bye) { // text/plain 才不會觸發瀏覽器的�
 // 同一個人換手機或用兩支手機時才會用到：兩邊的紀錄都留下
 function merge(cloud, local) {
   const o = clean(cloud) || blank(), ids = new Set(local.items.map((i) => i.id));
+  Object.assign(o.by, local.by);
   o.items = [...o.items.filter((i) => !ids.has(i.id)), ...local.items];
   for (const k of ['log', 'plan']) for (const [d, l] of Object.entries(local[k])) { const c = o[k][d] ||= []; for (const e of l) if (!c.some((x) => x.id === e.id && x.t === e.t && (e.t || x.at === e.at))) c.push(e); }
   if (local.frozen && (!o.frozen || local.frozen > o.frozen)) o.frozen = local.frozen;
@@ -191,10 +199,13 @@ const taken = (d, id, t) => logs(d).find((e) => e.id === id && e.t === t);
 function doses(d) { // 該吃的，加上已經記錄但後來改掉時間的
   const l = (d < today() ? db.plan[d] || [] : live(d)).slice();
   for (const e of logs(d)) if (e.t && !l.some((x) => x.id === e.id && x.t === e.t)) l.push({ id: e.id, t: e.t });
-  return l.sort((a, b) => a.t.localeCompare(b.t));
+  return l.sort((a, b) => byPos(a.t, b.t));
 }
 const count = (d) => { const l = doses(d); return [l.filter((x) => taken(d, x.id, x.t)).length, l.length]; };
-const isLate = (d, t) => d < today() || (d === today() && mins(t) + 30 < mins(hm(Date.now())));
+const isLate = (d, t) => d < today() || (d === today() && mins(clock(t)) + (isFlex(t) ? 0 : 30) <= mins(hm(Date.now())));
+// 顯示用：真正的日曆日期
+const when = (x) => { const d = ymd(new Date(x)); return `${d === ymd(new Date()) ? '今天' : md(d)} ${hm(x)}`; };
+const ago = (x) => { const m = Math.max(0, Math.floor((Date.now() - x) / 6e4)); return m < 1 ? '剛剛' : m < 60 ? `${m} 分鐘前` : m < 2880 ? `${Math.floor(m / 60)} 小時前` : when(x); };
 
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -217,7 +228,7 @@ function vToday() {
   const day = (ro ? esc(ro.name) : '') + (isT ? '今天' : md(sel) + ' ');
   const title = !db.items.some((i) => !i.deleted) ? '吃了沒？' : !all ? `${day}沒有排要吃的` : n === all ? `${day}都吃完了` : n ? `${day}還有 ${all - n} 份沒吃` : `${day}有 ${all} 份要吃`;
   let h = `<h1>${title}</h1>`;
-  if (ro) h += `<p class="dim" style="margin-top:-12px">${ro.seen ? `${esc(ro.name)}的手機上次同步：${ymd(new Date(ro.seen)) === t ? '今天' : md(ymd(new Date(ro.seen)))} ${hm(ro.seen)}` : ''}</p>`;
+  if (ro) h += `<p class="dim" style="margin-top:-12px">${ro.seen ? `${esc(ro.name)}的手機上次同步：${when(ro.seen)}` : ''}</p>`;
   if (fail) h += `<p class="note">${fail}</p>`;
   if (ro && !db.items.some((i) => !i.deleted)) return h + `<p>${esc(ro.name)}還沒有加入要吃的項目。</p>`;
   if (broken) h += `<p class="note">之前的資料讀不出來，已另外保留一份。有備份的話，可以到「清單」還原。</p>`;
@@ -225,9 +236,10 @@ function vToday() {
   else if (isIOS && !standalone()) h += `<p class="note"><b>先加到主畫面再開始記。</b><br>在 Safari 按分享鈕，選「加入主畫面」，以後都從主畫面打開。只在 Safari 裡用，紀錄可能過幾天就被系統清掉。</p>`;
   if (!db.items.some((i) => !i.deleted)) return h + `<p>把每天要吃的保健食品和藥加進來，吃完點一下就記好了。</p><button class="btn" data-a="new">新增第一項</button>${sync ? '' : '<button class="btn alt" data-a="join">我有邀請碼</button><p class="dim">資料只存在這支手機。開啟同步後，才會存到共用的 Google 試算表。</p>'}`;
   h += `<div class="case">${lids}</div>`;
+  if (isT && new Date().getHours() < DAY_START) h += `<p class="dim">凌晨 ${DAY_START} 點以前吃的，都算在 ${md(t)}。</p>`;
   for (const s of [...new Set(list.map((x) => x.t))]) {
     const g = list.filter((x) => x.t === s), miss = g.some((x) => !taken(sel, x.id, x.t));
-    h += `<section class="slot"><h2><b>${s}</b>${part(s)}${miss && isLate(sel, s) ? `<span class="late">還有 ${g.filter((x) => !taken(sel, x.id, x.t)).length} 份沒吃</span>` : ''}</h2>`;
+    h += `<section class="slot"><h2><b>${label(s)}</b>${isFlex(s) ? '' : part(s)}${miss && isLate(sel, s) ? `<span class="late">還有 ${g.filter((x) => !taken(sel, x.id, x.t)).length} 份沒吃</span>` : ''}</h2>`;
     for (const x of g) { const i = item(x.id), e = taken(sel, x.id, x.t), k = x.id + '@' + x.t;
       h += `<${ro ? 'div' : 'button'} class="row${e ? ' done' : ''}${just === k ? ' just' : ''}" ${ro ? '' : 'data-a="tick"'} data-id="${esc(x.id)}" data-t="${x.t}" data-k="${esc(k)}" ${ro ? '' : `aria-pressed="${!!e}"`}><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${e ? (e.at ? hm(e.at) + ' 吃了' : '補記：有吃') : [ro && '還沒吃', esc(i.dose) || (ro ? '' : '點一下記錄')].filter(Boolean).join('，')}</span></span>${cap(i)}</${ro ? 'div' : 'button'}>`; }
     h += '</section>';
@@ -237,7 +249,7 @@ function vToday() {
     h += `<section class="slot"><h2>需要時才吃</h2>`;
     for (const i of prn) {
       const es = logs(sel).filter((e) => e.id === i.id && !e.t), prev = lastPrn(i.id);
-      h += `<div class="row"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${[esc(i.dose), prev ? `上次 ${ymd(new Date(prev)) === t ? '今天' : md(ymd(new Date(prev)))} ${hm(prev)}` : '還沒吃過'].filter(Boolean).join('，')}</span>${es.map((e) => ro ? `<span class="s">${hm(e.at)} 吃了</span>` : `<button class="link" data-a="unprn" data-id="${esc(i.id)}" data-v="${e.at}">${hm(e.at)} 吃了，刪除這筆</button>`).join('<br>')}</span>${isT && !i.deleted && !ro ? `<button class="chip" data-a="prn" data-id="${esc(i.id)}" data-k="prn${esc(i.id)}">剛吃了</button>` : ''}</div>`; }
+      h += `<div class="row"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${[esc(i.dose), prev ? `上次是${ago(prev)}` : '還沒吃過'].filter(Boolean).join('，')}</span>${es.map((e) => ro ? `<span class="s">${hm(e.at)} 吃了</span>` : `<button class="link" data-a="unprn" data-id="${esc(i.id)}" data-v="${e.at}">${hm(e.at)} 吃了，刪除這筆</button>`).join('<br>')}</span>${isT && !i.deleted && !ro ? `<button class="chip" data-a="prn" data-id="${esc(i.id)}" data-k="prn${esc(i.id)}">剛吃了</button>` : ''}</div>`; }
     h += '</section>';
   }
   if (!ro && list.some((x) => item(x.id).kind === 'med' && !taken(sel, x.id, x.t) && isLate(sel, x.t))) h += `<p class="note">藥忘了吃，先別自己補兩份。看藥袋說明，或問醫師、藥師。</p>`;
@@ -265,9 +277,9 @@ const dayText = (i) => i.days.length === 7 ? '每天' : '每週' + [1, 2, 3, 4, 
 function vList() {
   const l = db.items.filter((i) => !i.deleted);
   const ro = other(), tag = ro ? 'div' : 'button';
-  return `<h1>${ro ? esc(ro.name) + '的' : ''}清單</h1>${l.map((i) => `<${tag} class="row" ${ro ? '' : 'data-a="edit"'} data-id="${esc(i.id)}"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${i.paused ? '暫停中' : i.prn ? '需要時才吃' : `${dayText(i)} ${i.times.join('、')}`}${i.end ? `，${i.end < today() ? '已在' : '吃到'} ${md(i.end)}${i.end < today() ? '結束' : ''}` : ''}</span></span>${cap(i, !i.paused)}</${tag}>`).join('') || (ro ? '<p class="dim">還沒有項目。</p>' : '')}${ro ? '' : `
+  return `<h1>${ro ? esc(ro.name) + '的' : ''}清單</h1>${l.map((i) => `<${tag} class="row" ${ro ? '' : 'data-a="edit"'} data-id="${esc(i.id)}"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${i.paused ? '暫停中' : i.prn ? '需要時才吃' : `${dayText(i)} ${[...i.times].sort(byPos).map(label).join('、')}`}${i.end ? `，${i.end < today() ? '已在' : '吃到'} ${md(i.end)}${i.end < today() ? '結束' : ''}` : ''}</span></span>${cap(i, !i.paused)}</${tag}>`).join('') || (ro ? '<p class="dim">還沒有項目。</p>' : '')}${ro ? '' : `
   <button class="btn" data-a="new">新增一項</button>
-  <h2>準時提醒</h2><p>網頁自己沒辦法準時跳通知，所以把吃的時間加到手機行事曆，由行事曆提醒。</p><button class="btn alt" data-a="remind">設定提醒</button>
+  <h2>準時提醒</h2><p>網頁自己沒辦法準時跳通知，所以把時間加到手機行事曆，由行事曆提醒。睡醒、飯後這種不固定的，也可以設定最晚幾點提醒。</p><button class="btn alt" data-a="remind">設定提醒</button>
   <h2>兩個人一起用</h2>${sync ? `<p>已開啟同步，你是「${esc(sync.name)}」。${sync.others.length ? `可以看到${sync.others.map((o) => `「${esc(o.name)}」`).join('、')}的紀錄，對方也看得到你的，但只能改自己的。` : '對方還沒加入，把邀請傳過去吧。'}</p>${fail ? `<p class="note">${fail}</p>` : ''}<button class="btn alt" data-a="invite">邀請對方</button><button class="btn alt" data-a="now">立即同步</button><button class="btn bad" data-a="leave">停止同步</button>` : `<p>各記各的，也能看到對方今天吃了沒。</p><button class="btn alt" data-a="setup">開始設定（一個人做就好）</button><button class="btn alt" data-a="join">我有邀請碼</button>`}
   <h2>備份</h2><p class="dim">換手機或刪除 App 之前，先存一份備份。只會備份自己的紀錄。</p><button class="btn alt" data-a="backup">儲存備份檔</button><button class="btn alt" data-a="restore">從備份檔還原</button>`}`;
 }
@@ -289,8 +301,8 @@ function form() {
   <label>名稱<input type="text" id="fn" maxlength="40" autocomplete="off" value="${esc(d.name)}"></label>
   ${!d.id && d.kind === 'sup' ? `<div class="chips">${PRESETS.map((p) => chip('preset', p, d.name === p, p)).join('')}</div>` : ''}
   <label>份量和吃法（可不填）<input type="text" id="fd" maxlength="60" autocomplete="off" placeholder="例如：1 顆，飯後" value="${esc(d.dose)}"></label>
-  <fieldset><legend>什麼時候吃</legend><div class="chips">${chip('prnset', '', !d.prn, '固定時間')}${chip('prnset', '1', d.prn, '需要時才吃')}</div></fieldset>
-  ${d.prn ? '' : `<fieldset><legend>時間</legend>${d.times.map((t, k) => `<div class="time"><input type="time" data-ti="${k}" aria-label="第 ${k + 1} 個時間" value="${t}"><button type="button" data-a="deltime" data-v="${k}" ${d.times.length < 2 ? 'hidden' : ''}>移除</button></div>`).join('')}<button type="button" class="link" data-a="addtime">再加一個時間</button></fieldset>
+  <fieldset><legend>怎麼吃</legend><div class="chips">${chip('prnset', '', !d.prn, '定期吃')}${chip('prnset', '1', d.prn, '需要時才吃')}</div></fieldset>
+  ${d.prn ? '' : `<fieldset><legend>什麼時候吃（可以選好幾個）</legend><div class="chips">${Object.keys(FLEX).map((k) => chip('flex', k, d.times.includes(k), FLEX[k].n)).join('')}</div>${d.times.map((t, k) => isFlex(t) ? '' : `<div class="time"><input type="time" data-ti="${k}" aria-label="固定時間" value="${t}"><button type="button" data-a="deltime" data-v="${k}">移除</button></div>`).join('')}<button type="button" class="link" data-a="addtime">加一個固定的時間</button></fieldset>
   <fieldset><legend>星期幾</legend><div class="chips days">${[1, 2, 3, 4, 5, 6, 0].map((n) => chip('dow', n, d.days.includes(n), WD[n])).join('')}</div></fieldset>
   <label>吃到哪一天（長期吃就不用填）<input type="date" id="fe" value="${d.end}"></label>`}
   <p class="err" id="err" role="alert"></p>
@@ -305,14 +317,16 @@ function reform() { const y = $('#dlg').scrollTop; form(); $('#dlg').scrollTop =
 const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], TITLE = '吃了沒？該吃囉';
 function slots() {
   const t = today(), m = {};
-  for (const i of db.items) if (!i.deleted && !i.paused && !i.prn && i.days.length && (!i.end || i.end >= t)) for (const h of i.times) {
-    const s = m[h] ||= { t: h, days: new Set(), end: '', open: false };
-    i.days.forEach((d) => s.days.add(d)); if (i.end) { if (i.end > s.end) s.end = i.end; } else s.open = true;
+  for (const i of db.items) if (!i.deleted && !i.paused && !i.prn && i.days.length && (!i.end || i.end >= t)) for (const k of i.times) {
+    const h = clock(k), late = +h.slice(0, 2) < DAY_START ? 1 : 0; // 凌晨的時間，在行事曆上是隔天
+    const s = m[h] ||= { t: h, late, names: new Set(), days: new Set(), end: '', open: false };
+    if (isFlex(k)) s.names.add(FLEX[k].n);
+    i.days.forEach((d) => s.days.add((d + late) % 7)); if (i.end) { const e = add(i.end, late); if (e > s.end) s.end = e; } else s.open = true;
   }
-  return Object.values(m).sort((a, b) => a.t.localeCompare(b.t)).map((s) => {
-    let d = t; while (!s.days.has(toD(d).getDay())) d = add(d, 1);
+  return Object.values(m).sort((a, b) => byPos(a.t, b.t)).map((s) => {
+    let d = add(t, s.late); while (!s.days.has(toD(d).getDay())) d = add(d, 1);
     const c = (x) => x.replace(/[-:]/g, ''), q = new Date(toD(d)); q.setHours(+s.t.slice(0, 2), +s.t.slice(3) + 5, 0);
-    return { t: s.t, from: d, end: s.open ? '' : s.end, a: `${c(d)}T${c(s.t)}00`, b: `${c(ymd(q))}T${c(hm(q))}00`,
+    return { t: s.t, n: s.t + (s.names.size ? `（${[...s.names].join('、')}）` : ''), from: d, end: s.open ? '' : s.end, a: `${c(d)}T${c(s.t)}00`, b: `${c(ymd(q))}T${c(hm(q))}00`,
       rule: (s.days.size === 7 ? 'FREQ=DAILY' : 'FREQ=WEEKLY;BYDAY=' + [...s.days].sort().map((n) => BY[n]).join(',')) + (s.open ? '' : `;UNTIL=${c(s.end)}T235959`) };
   }).filter((s) => !s.end || s.from <= s.end);
 }
@@ -321,19 +335,27 @@ function ics() {
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//chilemei//TW', 'CALSCALE:GREGORIAN', ...slots().flatMap((s) => ['BEGIN:VEVENT', `UID:${s.t.replace(':', '')}@chilemei`, `DTSTAMP:${now}`, `DTSTART:${s.a}`, `DTEND:${s.b}`, `RRULE:${s.rule}`, `SUMMARY:${TITLE}`, `URL:${url}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${TITLE}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR', ''].join('\r\n');
 }
 const gcal = (s) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: TITLE, dates: `${s.a}/${s.b}`, recur: 'RRULE:' + s.rule.replace(/UNTIL=.*/, () => { const e = toD(s.end); e.setHours(23, 59, 59); return 'UNTIL=' + e.toISOString().replace(/[-:]|\.\d+/g, ''); }), ctz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-function remind() {
+const usedFlex = () => Object.keys(FLEX).filter((k) => db.items.some((i) => !i.deleted && !i.paused && !i.prn && (!i.end || i.end >= today()) && i.times.includes(k)));
+function remindList() {
   const l = slots();
-  $('#dlg').innerHTML = `<h1>設定提醒</h1>${!l.length ? '<p>還沒有固定時間要吃的項目。先到清單新增，再回來設定。</p>' : `<p>會提醒的時間：<b>${l.map((s) => s.t).join('、')}</b></p>
+  return `<p>行事曆會提醒的時間：<b>${l.map((s) => s.n).join('、')}</b></p>
   <h2>手機內建行事曆</h2><p class="dim">下載後打開檔案，選「全部加入」。</p><button class="btn" data-a="ics">下載行事曆檔</button>
   <h2>Google 日曆</h2><p class="dim">每個時間按一次，在打開的頁面按儲存。確認活動的通知設成「0 分鐘前」。</p><div class="chips">${l.map((s) => `<a class="chip" style="color:inherit;line-height:28px;text-decoration:none" target="_blank" rel="noopener" href="${esc(gcal(s))}">加入 ${s.t}</a>`).join('')}</div>
-  <h2>都加不進去的話</h2><p class="dim">在手機的「提醒事項」或「時鐘」，照上面的時間各設一個每天重複的提醒。</p>
-  <p class="note">提醒只看時間，不知道你吃了沒，所以吃過也會響。之後改了時間，要刪掉行事曆裡舊的「${TITLE}」，再加一次。</p>`}<button class="btn alt" data-a="close">關閉</button>`;
-  $('#dlg').showModal();
+  <h2>都加不進去的話</h2><p class="dim">在手機的「提醒事項」或「時鐘」，照上面的時間各設一個重複的提醒。</p>`;
 }
+function remind() {
+  const f = usedFlex();
+  dlg(`<h1>設定提醒</h1>${!slots().length ? '<p>還沒有定期要吃的項目。先到清單新增，再回來設定。</p>' : `${f.length ? `<h2 style="margin-top:0">最晚幾點提醒</h2><p class="dim">這些沒有固定幾點。到了這個時間還沒吃，App 會標成還沒吃，行事曆也在這時候提醒。挑一個通常已經吃完的時間。</p>${f.map((k) => `<label>${FLEX[k].n}<input type="time" data-by="${k}" value="${clock(k)}"></label>`).join('')}` : ''}
+  ${f.includes('wake') ? `<h2>一睡醒就提醒（iPhone）</h2><ol style="margin-top:4px"><li>打開「捷徑」App，到「自動化」新增一個。</li><li>觸發條件選「鬧鐘」，時機選停止的時候。不用鬧鐘的話，改選「睡眠」專注模式，時機選關閉的時候。</li><li>選「立即執行」，不然每次都會先問你。</li><li>動作加「顯示通知」，內容打「睡醒的要吃囉」。</li></ol>` : ''}
+  <div id="rl" style="margin-top:28px">${remindList()}</div>
+  <p class="note">行事曆只看時間，不知道你吃了沒，所以吃過也會響。之後改了時間，要刪掉行事曆裡舊的「${TITLE}」，再加一次。</p>`}<button class="btn alt" data-a="close">關閉</button>`);
+}
+// 只更新下面的清單，不重畫輸入框，不然 iPhone 的時間滾輪會被關掉
+$('#dlg').addEventListener('change', (e) => { const k = e.target.dataset.by; if (!k || !reT.test(e.target.value)) return; db.by[k] = e.target.value; save(); $('#rl').innerHTML = remindList(); });
 
 // ---- 同步的設定畫面 ----
 let script = '';
-function dlg(h) { $('#dlg').innerHTML = h; if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0; }
+function dlg(h) { $('#dlg').innerHTML = h; if (!$('#dlg').open) $('#dlg').showModal(); const t = $('#dlg h1'); t.tabIndex = -1; t.focus(); $('#dlg').scrollTop = 0; } // 焦點放在標題，手機才不會一打開就跳出鍵盤或時間滾輪
 function setup() {
   fetch('sync-script.txt').then((r) => r.ok ? r.text() : '').then((x) => { script = x; }).catch(() => {});
   dlg(`<h1>設定同步</h1><p>用你自己的 Google 帳號開一份試算表存資料。建議用電腦做，只要做一次，對方不用做。</p><ol>
@@ -364,7 +386,7 @@ async function copy(x, ok) { try { await navigator.clipboard.writeText(x); toast
 
 // ---- 分享、備份 ----
 function summary(d) {
-  const l = doses(d).map((x) => { const e = taken(d, x.id, x.t); return `${e ? '✅' : '⬜'} ${x.t} ${item(x.id).name}${e ? (e.at ? `（${hm(e.at)} 吃了）` : '（補記）') : '（還沒吃）'}`; });
+  const l = doses(d).map((x) => { const e = taken(d, x.id, x.t); return `${e ? '✅' : '⬜'} ${label(x.t)} ${item(x.id).name}${e ? (e.at ? `（${hm(e.at)} 吃了）` : '（補記）') : '（還沒吃）'}`; });
   for (const e of logs(d)) if (!e.t) l.push(`✅ ${hm(e.at)} ${item(e.id).name}（需要時）`);
   return `${md(d)} 吃了沒\n` + l.join('\n');
 }
@@ -392,11 +414,11 @@ function unlog(d, f) { db.log[d] = logs(d).filter((e) => !f(e)); if (!db.log[d].
 // 今天已經吃了才改時間：紀錄跟著搬到新的時間，不然會變成「又有一份沒吃」
 function moveToday(i, times) {
   const gone = i.times.filter((t) => !times.includes(t)), fresh = times.filter((t) => !i.times.includes(t) && !taken(today(), i.id, t));
-  for (const t of gone) { const e = taken(today(), i.id, t); if (e && fresh.length) e.t = fresh.splice(fresh.reduce((b, x, k) => Math.abs(mins(x) - mins(t)) < Math.abs(mins(fresh[b]) - mins(t)) ? k : b, 0), 1)[0]; }
+  for (const t of gone) { const e = taken(today(), i.id, t); if (e && fresh.length) e.t = fresh.splice(fresh.reduce((b, x, k) => Math.abs(pos(x) - pos(t)) < Math.abs(pos(fresh[b]) - pos(t)) ? k : b, 0), 1)[0]; }
 }
 const act = {
   view: (v) => { view = v; if (tab === 'today') sel = today(); doSync(); },
-  nudge: () => { const o = other(); share(as(o, () => `該吃囉！還沒吃的有：${doses(today()).filter((x) => !taken(today(), x.id, x.t)).map((x) => `${x.t} ${item(x.id).name}`).join('、')}`)); return false; },
+  nudge: () => { const o = other(); share(as(o, () => `該吃囉！還沒吃的有：${doses(today()).filter((x) => !taken(today(), x.id, x.t)).map((x) => `${label(x.t)} ${item(x.id).name}`).join('、')}`)); return false; },
   setup: () => { setup(); return false; }, join: () => { join(''); return false; }, check: () => { check(); return false; },
   copyscript: () => { script ? copy(script, '已複製程式') : toast('程式還在下載，請過幾秒再按'); return false; },
   copycode: () => { copy($('#jc').value, '已複製邀請碼'); return false; },
@@ -423,23 +445,24 @@ const act = {
   prn: (_, { id }) => { (db.log[today()] ||= []).push({ id, t: '', at: Date.now() }); save(); toast('記好了'); },
   unprn: (v, { id }) => { if (!confirm('要刪除這筆紀錄嗎？')) return false; unlog(sel, (x) => x.id === id && !x.t && x.at === +v); save(); },
   share: () => { share(summary(sel)); return false; },
-  new: () => { draft = { name: '', kind: 'sup', dose: '', times: ['08:00'], days: [0, 1, 2, 3, 4, 5, 6], end: '', prn: false }; form(); return false; },
-  edit: (_, { id }) => { draft = structuredClone(item(id)); if (!draft.times.length) draft.times = ['08:00']; if (!draft.days.length) draft.days = [0, 1, 2, 3, 4, 5, 6]; form(); return false; },
+  new: () => { draft = { name: '', kind: 'sup', dose: '', times: [], days: [0, 1, 2, 3, 4, 5, 6], end: '', prn: false }; form(); return false; },
+  edit: (_, { id }) => { draft = structuredClone(item(id)); if (!draft.days.length) draft.days = [0, 1, 2, 3, 4, 5, 6]; form(); return false; },
   kind: (v) => { pull(); draft.kind = v; reform(); return false; },
   preset: (v) => { pull(); draft.name = v; reform(); return false; },
   prnset: (v) => { pull(); draft.prn = !!v; reform(); return false; },
   dow: (v) => { pull(); const n = +v; draft.days = draft.days.includes(n) ? draft.days.filter((x) => x !== n) : [...draft.days, n]; reform(); return false; },
   addtime: () => { pull(); draft.times.push(['08:00', '12:30', '18:30', '22:00'].find((t) => !draft.times.includes(t)) || '12:00'); reform(); return false; },
+  flex: (v) => { pull(); draft.times = draft.times.includes(v) ? draft.times.filter((t) => t !== v) : [...draft.times, v]; reform(); return false; },
   deltime: (v) => { pull(); draft.times.splice(+v, 1); reform(); return false; },
   saveitem: () => {
-    pull(); const d = draft, err = !d.name ? '請填名稱' : d.prn ? '' : d.times.some((t) => !reT.test(t)) ? '請選好時間' : !d.days.length ? '至少選一天' : d.end && d.end < today() && d.end !== item(d.id)?.end ? '結束日期已經過了，請重選' : '';
+    pull(); const d = draft, err = !d.name ? '請填名稱' : d.prn ? '' : !d.times.length ? '請選什麼時候吃' : d.times.some((t) => !okT(t)) ? '固定的時間還沒填好' : !d.days.length ? '至少選一天' : d.end && d.end < today() && d.end !== item(d.id)?.end ? '結束日期已經過了，請重選' : '';
     if (err) { $('#err').textContent = err; $('#err').scrollIntoView({ block: 'center' }); return false; }
-    d.times = [...new Set(d.times)].sort(); if (d.prn) d.end = '';
+    d.times = [...new Set(d.times.filter(okT))].sort(byPos); if (d.prn) d.end = '';
     const before = slots().map((s) => s.t + s.rule).join(), hadItems = db.items.length > 0;
     if (d.id) { if (!d.prn) moveToday(item(d.id), d.times); Object.assign(item(d.id), d); }
     else db.items.push({ ...d, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), start: today(), paused: false, deleted: false, color: COLORS[db.items.length % COLORS.length] });
     save(); $('#dlg').close(); navigator.storage?.persist?.().catch(() => {});
-    toast(before === slots().map((s) => s.t + s.rule).join() ? '已儲存' : hadItems ? '已儲存。吃的時間變了，行事曆提醒要重新加入' : '已儲存。到「清單」可以設定提醒');
+    toast(before === slots().map((s) => s.t + s.rule).join() ? '已儲存' : hadItems ? '已儲存。提醒的時間變了，行事曆要重新加入' : '已儲存。到「清單」可以設定提醒');
   },
   pause: () => { const i = item(draft.id); i.paused = !i.paused; save(); $('#dlg').close(); toast(i.paused ? '已暫停。行事曆提醒要自己刪' : '已恢復'); },
   del: () => { const i = item(draft.id); if (!confirm(`要刪除「${i.name}」嗎？以前吃過的紀錄會留著。`)) return false; i.deleted = true; save(); $('#dlg').close(); toast('已刪除。行事曆提醒要自己刪'); },
@@ -454,7 +477,7 @@ document.addEventListener('click', (ev) => {
   if (roll() && b.dataset.a === 'tick') { render(); return toast('已經換日，請再點一次'); }
   if (act[b.dataset.a](b.dataset.v, b.dataset) !== false) render();
 });
-$('#dlg').addEventListener('close', () => { draft = null; $('#dlg').innerHTML = ''; });
+$('#dlg').addEventListener('close', () => { draft = null; $('#dlg').innerHTML = ''; render(); });
 addEventListener('storage', (e) => { if (e.key === SKEY) { sync = loadSync(); if (!other()) view = 'me'; render(); } if (e.key === KEY) { db = load(); render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); doSync(); } else if (sync?.dirty) doSync(true); });
 setInterval(() => { if (!document.hidden) { roll(); if (tab === 'today') render(); doSync(); } }, 6e4);
