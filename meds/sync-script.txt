@@ -7,8 +7,8 @@ function doGet() { return out({ ok: true, app: 'chilemei' }); }
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
   try {
+    lock.waitLock(15000);
     const q = JSON.parse(e.postData.contents), sh = sheet(), rows = read(sh), now = Date.now();
     let mine = null;
     if (q.me) {

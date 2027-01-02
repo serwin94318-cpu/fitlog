@@ -97,6 +97,7 @@ const today = () => ymd(new Date());
 const hm = (x) => { const d = new Date(x); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 const md = (s) => { const d = toD(s); return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; };
 const part = (t) => { const h = +t.slice(0, 2); return h < 4 ? '半夜' : h < 11 ? '早上' : h < 14 ? '中午' : h < 17 ? '下午' : h < 21 ? '晚上' : '睡前'; };
+const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
 const reD = /^\d{4}-\d\d-\d\d$/, reT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // 讀取與還原共用：格式不對的欄位丟掉，不讓壞檔案弄壞畫面
@@ -105,7 +106,7 @@ function clean(x) {
   const o = { v: 1, items: [], log: {}, plan: {}, frozen: reD.test(x.frozen) ? x.frozen : null };
   for (const i of x.items) if (i && i.id && i.name) o.items.push({
     id: String(i.id), name: String(i.name), kind: i.kind === 'med' ? 'med' : 'sup', dose: String(i.dose || ''),
-    times: (Array.isArray(i.times) ? i.times : []).filter((t) => reT.test(t)), days: (Array.isArray(i.days) ? i.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 7),
+    times: [...new Set((Array.isArray(i.times) ? i.times : []).filter((t) => reT.test(t)))], days: (Array.isArray(i.days) ? i.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 7),
     start: reD.test(i.start) ? i.start : today(), end: reD.test(i.end) ? i.end : '', prn: !!i.prn, paused: !!i.paused, deleted: !!i.deleted, color: COLORS.includes(i.color) ? i.color : COLORS[0] });
   const ids = new Set(o.items.map((i) => i.id));
   for (const k of ['log', 'plan']) for (const [d, l] of Object.entries(x[k] || {})) if (reD.test(d) && Array.isArray(l)) {
@@ -119,19 +120,22 @@ let broken = false;
 function load() { try { const r = localStorage.getItem(KEY); if (!r) return blank(); const c = clean(JSON.parse(r)); if (c) return c; throw 0; } catch { broken = true; return blank(); } }
 let db = load(), tab = 'today', sel = today(), month = today().slice(0, 7), draft = null, just = '', lastDay = today();
 if (broken) try { const r = localStorage.getItem(KEY); if (r) localStorage.setItem(KEY + '.broken', r); } catch {}
-function save(quiet) { if (!quiet && sync) { sync.dirty = true; seq++; saveSync(); later(1200); } try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('存不進去：手機空間不足，或正在用無痕模式'); } }
+function save(quiet) { if (!quiet && sync) { sync.dirty = true; seq++; saveSync(); later(400); } try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('存不進去：手機空間不足，或正在用無痕模式'); } }
 
 // ---- 同步 ----
 // sync：{dep 部署代號, id 我的代號, name, rev, dirty 有還沒送出的修改, others:[{id,name,rev,seen,doc}]}
 const SKEY = 'meds.sync', reDep = /^[\w-]{20,200}$/;
-let sync = loadSync(), seq = 0, busy = false, timer = 0, fail = '', view = 'me', found = null;
+let sync = loadSync(), seq = 0, timer = 0, fail = '', view = 'me', found = null;
 function loadSync() { try { const x = JSON.parse(localStorage.getItem(SKEY)); return x && reDep.test(x.dep) && /^p[a-z0-9]{6,30}$/.test(x.id) ? { ...x, others: cleanOthers(x.others, []) } : null; } catch { return null; } }
 function saveSync() { try { sync ? localStorage.setItem(SKEY, JSON.stringify(sync)) : localStorage.removeItem(SKEY); } catch {} }
 function cleanOthers(l, old) { return (Array.isArray(l) ? l : []).map((o) => { const prev = old.find((x) => x.id === o.id); return { id: String(o.id), name: String(o.name || '對方'), rev: o.rev, seen: +o.seen || 0, doc: o.doc ? clean(o.doc) || blank() : prev?.doc || blank() }; }); }
-async function call(dep, body) { // text/plain 才不會觸發瀏覽器的預檢，Apps Script 不支援預檢
-  const res = await fetch(`https://script.google.com/macros/s/${dep}/exec`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', signal: AbortSignal.timeout?.(25000) });
+async function call(dep, body, bye) { // text/plain 才不會觸發瀏覽器的預檢，Apps Script 不支援預檢
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000), text = JSON.stringify(body);
+  try {
+  const res = await fetch(`https://script.google.com/macros/s/${dep}/exec`, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', signal: ac.signal, keepalive: !!bye && text.length < 20000 }); // keepalive：App 正要關掉也送得完，瀏覽器限制 64 KB
   let j; try { j = JSON.parse(await res.text()); } catch { throw new Error('setup'); }
   if (!j.ok) throw new Error(j.error); return j;
+  } finally { clearTimeout(to); }
 }
 // 同一個人換手機或用兩支手機時才會用到：兩邊的紀錄都留下
 function merge(cloud, local) {
@@ -141,17 +145,20 @@ function merge(cloud, local) {
   if (local.frozen && (!o.frozen || local.frozen > o.frozen)) o.frozen = local.frozen;
   return o;
 }
-function later(ms) { clearTimeout(timer); timer = setTimeout(doSync, ms); }
-async function doSync() {
-  if (!sync || busy) return; busy = true; clearTimeout(timer);
+function later(ms) { clearTimeout(timer); timer = setTimeout(() => doSync(), ms); }
+let running = null;
+function doSync(bye) { return running ||= run(bye === true).finally(() => { running = null; }); }
+async function run(bye) {
+  if (!sync) return; clearTimeout(timer);
   const s = sync, at = seq;
   // 每次送出都自己編版本號並先記下來：回應在路上遺失時，才認得出雲端那份其實是自己剛送的，不必合併
   const next = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   if (s.dirty) { s.sent = [...(s.sent || []), next].slice(-20); saveSync(); }
   try {
-    const j = await call(s.dep, { me: { id: s.id, name: s.name, base: s.rev, next, doc: s.dirty ? db : null }, have: Object.fromEntries(s.others.map((o) => [o.id, o.rev])) });
+    const j = await call(s.dep, { me: { id: s.id, name: s.name, base: s.rev, next, doc: s.dirty ? db : null }, have: Object.fromEntries(s.others.map((o) => [o.id, o.rev])) }, bye);
     if (sync !== s) return; // 途中停止同步了
     fail = '';
+    broken &&= !j.me.doc;
     if (j.me.doc && s.sent?.includes(j.me.rev)) s.dirty = true;
     else if (j.me.doc) { if (s.dirty || seq !== at) { db = merge(j.me.doc, db); s.dirty = true; } else db = clean(j.me.doc) || db; freeze(); save(true); }
     else if (!j.me.rev) s.dirty = true;
@@ -159,9 +166,10 @@ async function doSync() {
     s.rev = j.me.rev; s.others = cleanOthers(j.people, s.others);
     if (view !== 'me' && !s.others.some((o) => o.id === view)) view = 'me';
     saveSync(); render();
-  } catch (e) { if (sync === s) { fail = e.message === 'setup' ? '同步網址沒有回應正確的內容，請檢查部署設定' : '目前連不上，紀錄先存在手機，連上後會自動補傳'; render(); } }
-  finally { busy = false; if (sync?.dirty) later(fail ? 30000 : 500); }
+  } catch (e) { if (sync === s) { fail = e.message === 'full' ? '這份試算表的人數已經滿了（最多 5 人），你的紀錄沒有同步出去。請停止同步，再用「我是……」接回原本的名字' : e.message === 'setup' ? '同步網址沒有回應正確的內容，請檢查部署設定' : '目前連不上，紀錄先存在手機，連上後會自動補傳'; render(); } }
+  finally { if (sync?.dirty) later(fail ? 30000 : 500); }
 }
+if (sync) { let r = null; try { r = localStorage.getItem(KEY); } catch {} if (broken || !r) { sync.rev = null; sync.sent = []; } }
 const other = () => view === 'me' ? null : sync?.others.find((o) => o.id === view);
 // 暫時換成對方的資料來算畫面；對方的手機沒開時，過去幾天的清單由這裡補算（不存回去）
 function as(o, fn) { if (!o) return fn(); const mine = db; db = o.doc; try { freeze(true); return fn(); } finally { db = mine; } }
@@ -174,6 +182,7 @@ function freeze(temp) {
   if (!db.items.length) return;
   let d = db.frozen ? add(db.frozen, 1) : db.items.map((i) => i.start).sort()[0];
   if (d > y) return;
+  if (d < add(y, -800)) d = add(y, -800);
   for (; d <= y; d = add(d, 1)) { const l = live(d); if (l.length) db.plan[d] = l; }
   db.frozen = y; if (!temp) save();
 }
@@ -185,10 +194,13 @@ function doses(d) { // 該吃的，加上已經記錄但後來改掉時間的
   return l.sort((a, b) => a.t.localeCompare(b.t));
 }
 const count = (d) => { const l = doses(d); return [l.filter((x) => taken(d, x.id, x.t)).length, l.length]; };
-const isLate = (d, t) => d < today() || (d === today() && t < hm(Date.now() - 30 * 6e4));
+const isLate = (d, t) => d < today() || (d === today() && mins(t) + 30 < mins(hm(Date.now())));
 
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// LINE、FB、IG 內建的瀏覽器有自己的儲存空間，在裡面記的東西之後找不到
+const inApp = /\bLine\/|FBAN|FBAV|Instagram/.test(navigator.userAgent);
+const OUT = '<p class="note"><b>請改用 Safari 或 Chrome 打開。</b><br>你現在在 LINE、Facebook 或 Instagram 裡面，在這裡記的東西之後會找不到。從右上角或右下角的選單，選「用預設瀏覽器開啟」。</p>';
 const cap = (i, full) => `<span class="cap${full ? ' full' : ''}" style="--c:${i.color}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="#17264A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 
 function who() {
@@ -209,7 +221,8 @@ function vToday() {
   if (fail) h += `<p class="note">${fail}</p>`;
   if (ro && !db.items.some((i) => !i.deleted)) return h + `<p>${esc(ro.name)}還沒有加入要吃的項目。</p>`;
   if (broken) h += `<p class="note">之前的資料讀不出來，已另外保留一份。有備份的話，可以到「清單」還原。</p>`;
-  if (isIOS && !standalone()) h += `<p class="note"><b>先加到主畫面再開始記。</b><br>在 Safari 按分享鈕，選「加入主畫面」，以後都從主畫面打開。只在 Safari 裡用，紀錄可能過幾天就被系統清掉。</p>`;
+  if (inApp) h += OUT;
+  else if (isIOS && !standalone()) h += `<p class="note"><b>先加到主畫面再開始記。</b><br>在 Safari 按分享鈕，選「加入主畫面」，以後都從主畫面打開。只在 Safari 裡用，紀錄可能過幾天就被系統清掉。</p>`;
   if (!db.items.some((i) => !i.deleted)) return h + `<p>把每天要吃的保健食品和藥加進來，吃完點一下就記好了。</p><button class="btn" data-a="new">新增第一項</button>${sync ? '' : '<button class="btn alt" data-a="join">我有邀請碼</button><p class="dim">資料只存在這支手機。開啟同步後，才會存到共用的 Google 試算表。</p>'}`;
   h += `<div class="case">${lids}</div>`;
   for (const s of [...new Set(list.map((x) => x.t))]) {
@@ -292,7 +305,7 @@ function reform() { const y = $('#dlg').scrollTop; form(); $('#dlg').scrollTop =
 const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], TITLE = '吃了沒？該吃囉';
 function slots() {
   const t = today(), m = {};
-  for (const i of db.items) if (!i.deleted && !i.paused && !i.prn && (!i.end || i.end >= t)) for (const h of i.times) {
+  for (const i of db.items) if (!i.deleted && !i.paused && !i.prn && i.days.length && (!i.end || i.end >= t)) for (const h of i.times) {
     const s = m[h] ||= { t: h, days: new Set(), end: '', open: false };
     i.days.forEach((d) => s.days.add(d)); if (i.end) { if (i.end > s.end) s.end = i.end; } else s.open = true;
   }
@@ -307,7 +320,7 @@ function ics() {
   const now = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), url = location.href.split(/[?#]/)[0];
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//chilemei//TW', 'CALSCALE:GREGORIAN', ...slots().flatMap((s) => ['BEGIN:VEVENT', `UID:${s.t.replace(':', '')}@chilemei`, `DTSTAMP:${now}`, `DTSTART:${s.a}`, `DTEND:${s.b}`, `RRULE:${s.rule}`, `SUMMARY:${TITLE}`, `URL:${url}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${TITLE}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR', ''].join('\r\n');
 }
-const gcal = (s) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: TITLE, dates: `${s.a}/${s.b}`, recur: 'RRULE:' + s.rule.replace(/(T235959)$/, '$1Z'), ctz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+const gcal = (s) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: TITLE, dates: `${s.a}/${s.b}`, recur: 'RRULE:' + s.rule.replace(/UNTIL=.*/, () => { const e = toD(s.end); e.setHours(23, 59, 59); return 'UNTIL=' + e.toISOString().replace(/[-:]|\.\d+/g, ''); }), ctz: Intl.DateTimeFormat().resolvedOptions().timeZone });
 function remind() {
   const l = slots();
   $('#dlg').innerHTML = `<h1>設定提醒</h1>${!l.length ? '<p>還沒有固定時間要吃的項目。先到清單新增，再回來設定。</p>' : `<p>會提醒的時間：<b>${l.map((s) => s.t).join('、')}</b></p>
@@ -320,7 +333,7 @@ function remind() {
 
 // ---- 同步的設定畫面 ----
 let script = '';
-function dlg(h) { $('#dlg').innerHTML = h; if (!$('#dlg').open) $('#dlg').showModal(); }
+function dlg(h) { $('#dlg').innerHTML = h; if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0; }
 function setup() {
   fetch('sync-script.txt').then((r) => r.ok ? r.text() : '').then((x) => { script = x; }).catch(() => {});
   dlg(`<h1>設定同步</h1><p>用你自己的 Google 帳號開一份試算表存資料。建議用電腦做，只要做一次，對方不用做。</p><ol>
@@ -334,10 +347,10 @@ function setup() {
 }
 const joinForm = (n, v = '') => `<label>${n}<input type="text" id="jc" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(v)}"></label><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:0" data-a="check">下一步</button><button class="btn alt" data-a="close">取消</button>`;
 function join(v) {
-  const wait = isIOS && !standalone();
-  dlg(`<h1>加入同步</h1>${wait ? `<p class="note"><b>先把「吃了沒」加到主畫面。</b><br>複製下面的邀請碼，在 Safari 按分享鈕，選「加入主畫面」。從主畫面打開後，按「我有邀請碼」貼上。</p>${v ? '<button class="btn" data-a="copycode">複製邀請碼</button>' : ''}` : ''}${joinForm('邀請碼', v)}`);
+  const wait = isIOS && !standalone() && !inApp;
+  dlg(`<h1>加入同步</h1>${inApp ? OUT + (v ? '<button class="btn" data-a="copycode">複製邀請碼</button>' : '') : ''}${wait ? `<p class="note"><b>先把「吃了沒」加到主畫面。</b><br>複製下面的邀請碼，在 Safari 按分享鈕，選「加入主畫面」。從主畫面打開後，按「我有邀請碼」貼上。</p>${v ? '<button class="btn" data-a="copycode">複製邀請碼</button>' : ''}` : ''}${joinForm('邀請碼', v)}`);
 }
-const depOf = (x) => { x = x.trim(); const m = x.match(/\/macros\/s\/([\w-]+)/) || x.match(/#join=([\w-]+)/) || [0, x]; return reDep.test(m[1]) ? m[1] : ''; };
+const depOf = (x) => { x = x.trim(); const m = x.match(/script\.google\.com\/.*\/s\/([\w-]+)/) || x.match(/#join=([\w-]+)/) || [0, x]; return reDep.test(m[1]) ? m[1] : ''; };
 async function check() {
   const dep = depOf($('#jc').value), err = $('#err'); if (!dep) { err.textContent = '網址或邀請碼不完整，請重新複製'; return; }
   err.textContent = '連線中…';
@@ -373,9 +386,14 @@ $('#file').onchange = async (ev) => {
   if (!confirm(`備份檔裡有 ${x.items.filter((i) => !i.deleted).length} 項、${Object.keys(x.log).length} 天的紀錄。還原會取代手機上現在的資料，要繼續嗎？`)) return;
   db = x; broken = false; freeze(); save(); render(); toast('已還原');
 };
-let tt; function toast(s) { const e = $('#toast'); e.textContent = s; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
+const toastEl = $('#toast'); let tt; function toast(s) { const e = toastEl; ($('#dlg').open ? $('#dlg') : document.body).append(e); e.textContent = s; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
 function unlog(d, f) { db.log[d] = logs(d).filter((e) => !f(e)); if (!db.log[d].length) delete db.log[d]; }
 
+// 今天已經吃了才改時間：紀錄跟著搬到新的時間，不然會變成「又有一份沒吃」
+function moveToday(i, times) {
+  const gone = i.times.filter((t) => !times.includes(t)), fresh = times.filter((t) => !i.times.includes(t) && !taken(today(), i.id, t));
+  for (const t of gone) { const e = taken(today(), i.id, t); if (e && fresh.length) e.t = fresh.splice(fresh.reduce((b, x, k) => Math.abs(mins(x) - mins(t)) < Math.abs(mins(fresh[b]) - mins(t)) ? k : b, 0), 1)[0]; }
+}
 const act = {
   view: (v) => { view = v; if (tab === 'today') sel = today(); doSync(); },
   nudge: () => { const o = other(); share(as(o, () => `該吃囉！還沒吃的有：${doses(today()).filter((x) => !taken(today(), x.id, x.t)).map((x) => `${x.t} ${item(x.id).name}`).join('、')}`)); return false; },
@@ -385,12 +403,13 @@ const act = {
   joinas: (v) => {
     const old = found.people.find((o) => o.id === v), name = old ? old.name : $('#jn').value.trim();
     if (!name) { $('#err').textContent = '請填名字'; return false; }
+    if (!old && found.people.some((o) => o.name === name)) { $('#err').textContent = `已經有「${name}」了。如果就是你，按下面的「我是${name}」`; return false; }
     if (old && !confirm(`確定你是「${name}」嗎？這支手機之後記的都會算在「${name}」名下。`)) return false;
     sync = { dep: found.dep, id: v || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), name, rev: null, dirty: true, others: [] };
     saveSync(); $('#dlg').close(); toast('已加入同步'); navigator.storage?.persist?.().catch(() => {}); doSync();
   },
-  invite: () => { share(`一起用「吃了沒」記錄保健食品和藥\n${appUrl()}#join=${sync.dep}\n\n邀請碼：\n${sync.dep}`); return false; },
-  now: () => { doSync().then(() => toast(fail || '已同步')); return false; },
+  invite: () => { share(`一起用「吃了沒」記錄保健食品和藥\n${appUrl()}?openExternalBrowser=1#join=${sync.dep}\n\n邀請碼：\n${sync.dep}`); return false; },
+  now: async () => { await running; await doSync(); toast(fail || '已同步'); },
   leave: () => { if (!confirm('停止後，這支手機上的紀錄會留著，但不再和對方同步。已經同步過的資料仍在試算表裡。要停止嗎？')) return false; sync = null; view = 'me'; fail = ''; saveSync(); },
   tab: (v) => { tab = v; if (v === 'today') sel = today(); scrollTo(0, 0); },
   day: (v) => { sel = v; }, open: (v) => { sel = v; tab = 'today'; scrollTo(0, 0); },
@@ -417,7 +436,7 @@ const act = {
     if (err) { $('#err').textContent = err; $('#err').scrollIntoView({ block: 'center' }); return false; }
     d.times = [...new Set(d.times)].sort(); if (d.prn) d.end = '';
     const before = slots().map((s) => s.t + s.rule).join(), hadItems = db.items.length > 0;
-    if (d.id) Object.assign(item(d.id), d);
+    if (d.id) { if (!d.prn) moveToday(item(d.id), d.times); Object.assign(item(d.id), d); }
     else db.items.push({ ...d, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), start: today(), paused: false, deleted: false, color: COLORS[db.items.length % COLORS.length] });
     save(); $('#dlg').close(); navigator.storage?.persist?.().catch(() => {});
     toast(before === slots().map((s) => s.t + s.rule).join() ? '已儲存' : hadItems ? '已儲存。吃的時間變了，行事曆提醒要重新加入' : '已儲存。到「清單」可以設定提醒');
@@ -437,10 +456,10 @@ document.addEventListener('click', (ev) => {
 });
 $('#dlg').addEventListener('close', () => { draft = null; $('#dlg').innerHTML = ''; });
 addEventListener('storage', (e) => { if (e.key === SKEY) { sync = loadSync(); if (!other()) view = 'me'; render(); } if (e.key === KEY) { db = load(); render(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); doSync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); doSync(); } else if (sync?.dirty) doSync(true); });
 setInterval(() => { if (!document.hidden) { roll(); if (tab === 'today') render(); doSync(); } }, 6e4);
 freeze(); render(); doSync();
-addEventListener('online', doSync);
+addEventListener('online', () => doSync());
 function hash() { const m = location.hash.match(/^#join=([\w-]+)$/); if (!m) return; history.replaceState(null, '', appUrl()); if (sync) toast('這支手機已經開啟同步了'); else join(m[1]); }
 addEventListener('hashchange', hash); hash();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
