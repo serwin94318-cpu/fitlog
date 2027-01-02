@@ -85,7 +85,7 @@ input[type=text],input[type=date],input[type=time]{display:block;width:100%;min-
 // items：{id,name,kind,dose,times[],days[0-6],start,end,prn,paused,deleted,color}
 // times 可以是 'HH:MM'，也可以是 FLEX 的代號（睡醒、第一餐後……沒有固定幾點）；by：{代號:'HH:MM'} 是這些時段最晚幾點還沒吃就提醒
 // 一天從凌晨 DAY_START 點開始算，半夜才睡的人「睡前」吃的才會記在同一天
-// log：{date:[{id,t,at}]}，t 是預定時間（需要時才吃的是空字串），at 是實際按下的時間（補記為 null）
+// log：{date:[{id,t,at}]}，t 是預定時間（需要時才吃的是空字串），at 是實際吃的時間（不記得幾點為 null）
 // plan：{date:[{id,t}]}，過去每一天「當時」該吃的項目。改了時間或刪掉項目，以前的紀錄不會跟著變
 const KEY = 'meds.v1', WD = '日一二三四五六', COLORS = ['#E4572E', '#2E9E6B', '#8A5BD1', '#D9961A', '#D6457F', '#2389B8'];
 const PRESETS = ['維他命 B 群', '維他命 C', '維他命 D', '魚油', '益生菌', '鈣片', '鐵劑', '葉酸'];
@@ -241,15 +241,15 @@ function vToday() {
     const g = list.filter((x) => x.t === s), miss = g.some((x) => !taken(sel, x.id, x.t));
     h += `<section class="slot"><h2><b>${label(s)}</b>${isFlex(s) ? '' : part(s)}${miss && isLate(sel, s) ? `<span class="late">還有 ${g.filter((x) => !taken(sel, x.id, x.t)).length} 份沒吃</span>` : ''}</h2>`;
     for (const x of g) { const i = item(x.id), e = taken(sel, x.id, x.t), k = x.id + '@' + x.t;
-      h += `<${ro ? 'div' : 'button'} class="row${e ? ' done' : ''}${just === k ? ' just' : ''}" ${ro ? '' : 'data-a="tick"'} data-id="${esc(x.id)}" data-t="${x.t}" data-k="${esc(k)}" ${ro ? '' : `aria-pressed="${!!e}"`}><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${e ? (e.at ? hm(e.at) + ' 吃了' : '補記：有吃') : [ro && '還沒吃', esc(i.dose) || (ro ? '' : '點一下記錄')].filter(Boolean).join('，')}</span></span>${cap(i)}</${ro ? 'div' : 'button'}>`; }
+      h += `<${ro ? 'div' : 'button'} class="row${e ? ' done' : ''}${just === k ? ' just' : ''}" ${ro ? '' : 'data-a="tick"'} data-id="${esc(x.id)}" data-t="${x.t}" data-k="${esc(k)}" ${ro ? '' : `aria-pressed="${!!e}"`}><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${e ? (e.at ? hm(e.at) + ' 吃了' : '有吃，沒記幾點') + (ro ? '' : ' <u>改時間</u>') : [ro && '還沒吃', esc(i.dose) || (ro ? '' : '點一下記錄')].filter(Boolean).join('，')}</span></span>${cap(i)}</${ro ? 'div' : 'button'}>`; }
     h += '</section>';
   }
-  const prn = db.items.filter((i) => i.prn && ((!i.deleted && !i.paused && isT) || logs(sel).some((e) => e.id === i.id && !e.t)));
+  const prn = db.items.filter((i) => i.prn && ((!i.deleted && !i.paused && (isT || (!ro && i.start <= sel))) || logs(sel).some((e) => e.id === i.id && !e.t)));
   if (prn.length) {
     h += `<section class="slot"><h2>需要時才吃</h2>`;
     for (const i of prn) {
-      const es = logs(sel).filter((e) => e.id === i.id && !e.t), prev = lastPrn(i.id);
-      h += `<div class="row"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${[esc(i.dose), prev ? `上次是${ago(prev)}` : '還沒吃過'].filter(Boolean).join('，')}</span>${es.map((e) => ro ? `<span class="s">${hm(e.at)} 吃了</span>` : `<button class="link" data-a="unprn" data-id="${esc(i.id)}" data-v="${e.at}">${hm(e.at)} 吃了，刪除這筆</button>`).join('<br>')}</span>${isT && !i.deleted && !ro ? `<button class="chip" data-a="prn" data-id="${esc(i.id)}" data-k="prn${esc(i.id)}">剛吃了</button>` : ''}</div>`; }
+      const es = logs(sel).filter((e) => e.id === i.id && !e.t && e.at).sort((a, b) => a.at - b.at), prev = lastPrn(i.id);
+      h += `<div class="row"><span class="t"><span class="n">${esc(i.name)}</span><span class="s">${[esc(i.dose), prev ? `上次：${ago(prev)}` : '還沒吃過'].filter(Boolean).join('，')}</span>${es.map((e) => ro ? `<span class="s">${hm(e.at)} 吃了</span>` : `<button class="link" data-a="ate" data-id="${esc(i.id)}" data-t="" data-v="${e.at}">${hm(e.at)} 吃了，改時間</button>`).join('<br>')}</span>${!i.deleted && !ro ? `<button class="chip" data-a="${isT ? 'prn' : 'prnpast'}" data-id="${esc(i.id)}" data-k="prn${esc(i.id)}">${isT ? '剛吃了' : '補記'}</button>` : ''}</div>`; }
     h += '</section>';
   }
   if (!ro && list.some((x) => item(x.id).kind === 'med' && !taken(sel, x.id, x.t) && isLate(sel, x.t))) h += `<p class="note">藥忘了吃，先別自己補兩份。看藥袋說明，或問醫師、藥師。</p>`;
@@ -386,8 +386,8 @@ async function copy(x, ok) { try { await navigator.clipboard.writeText(x); toast
 
 // ---- 分享、備份 ----
 function summary(d) {
-  const l = doses(d).map((x) => { const e = taken(d, x.id, x.t); return `${e ? '✅' : '⬜'} ${label(x.t)} ${item(x.id).name}${e ? (e.at ? `（${hm(e.at)} 吃了）` : '（補記）') : '（還沒吃）'}`; });
-  for (const e of logs(d)) if (!e.t) l.push(`✅ ${hm(e.at)} ${item(e.id).name}（需要時）`);
+  const l = doses(d).map((x) => { const e = taken(d, x.id, x.t); return `${e ? '✅' : '⬜'} ${label(x.t)} ${item(x.id).name}${e ? (e.at ? `（${hm(e.at)} 吃了）` : '（有吃）') : '（還沒吃）'}`; });
+  for (const e of logs(d)) if (!e.t && e.at) l.push(`✅ ${hm(e.at)} ${item(e.id).name}（需要時）`);
   return `${md(d)} 吃了沒\n` + l.join('\n');
 }
 async function share(text) {
@@ -410,6 +410,24 @@ $('#file').onchange = async (ev) => {
 };
 const toastEl = $('#toast'); let tt; function toast(s) { const e = toastEl; ($('#dlg').open ? $('#dlg') : document.body).append(e); e.textContent = s; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
 function unlog(d, f) { db.log[d] = logs(d).filter((e) => !f(e)); if (!db.log[d].length) delete db.log[d]; }
+
+// ---- 改成實際吃的時間 ----
+let ed = null; // {d 哪一天, id, t, at 原本的時間, add 補記一筆新的}
+const atOf = (d, h) => { const x = toD(+h.slice(0, 2) < DAY_START ? add(d, 1) : d); x.setHours(+h.slice(0, 2), +h.slice(3), 0, 0); return +x; };
+const edEntry = () => logs(ed.d).find((e) => e.id === ed.id && e.t === ed.t && (ed.t || e.at === ed.at));
+function whenDlg() {
+  const e = ed.add ? null : edEntry(), isT = ed.d === today(), first = atOf(ed.d, `0${DAY_START}:00`);
+  const quick = isT ? [[30, '30 分鐘前'], [60, '1 小時前'], [120, '2 小時前'], [180, '3 小時前']].filter(([m]) => Date.now() - m * 6e4 >= first) : [];
+  dlg(`<h1>${esc(item(ed.id).name)}是幾點吃的？</h1>${isT ? '' : `<p class="dim">${md(ed.d)}</p>`}
+  ${quick.length ? `<div class="chips">${quick.map(([m, n]) => `<button class="chip" data-a="ago" data-v="${m}">${n}</button>`).join('')}</div>` : ''}
+  <label>${quick.length ? '或直接選時間' : '時間'}<input type="time" id="wt" value="${e?.at ? hm(e.at) : ''}"></label><p class="err" id="err" role="alert"></p>
+  <button class="btn" style="margin-top:0" data-a="savewhen">儲存</button>
+  ${ed.t ? '<button class="btn alt" data-a="forgot">有吃，但不記得幾點</button>' : ''}${ed.add ? '' : '<button class="btn bad" data-a="unlog">其實沒吃，刪除這筆</button>'}<button class="btn alt" data-a="close">關閉</button>`);
+}
+function setAt(at) {
+  if (ed.add) (db.log[ed.d] ||= []).push({ id: ed.id, t: ed.t, at }); else { const e = edEntry(); if (e) e.at = at; }
+  save(); $('#dlg').close(); toast(at ? `已記成 ${hm(at)} 吃的` : '已記成有吃');
+}
 
 // 今天已經吃了才改時間：紀錄跟著搬到新的時間，不然會變成「又有一份沒吃」
 function moveToday(i, times) {
@@ -438,12 +456,21 @@ const act = {
   mon: (v) => { const [y, m] = month.split('-').map(Number); month = ymd(new Date(y, m - 1 + +v, 1, 12)).slice(0, 7); },
   tick: (_, { id, t }) => {
     const e = taken(sel, id, t);
-    if (e) { if (!confirm(`要取消「${item(id).name}」這筆紀錄嗎？`)) return false; unlog(sel, (x) => x.id === id && x.t === t); }
-    else { (db.log[sel] ||= []).push({ id, t, at: sel === today() ? Date.now() : null }); just = id + '@' + t; }
+    if (e) { ed = { d: sel, id, t, at: e.at }; whenDlg(); return false; }
+    { (db.log[sel] ||= []).push({ id, t, at: sel === today() ? Date.now() : null }); just = id + '@' + t; }
     save();
   },
   prn: (_, { id }) => { (db.log[today()] ||= []).push({ id, t: '', at: Date.now() }); save(); toast('記好了'); },
-  unprn: (v, { id }) => { if (!confirm('要刪除這筆紀錄嗎？')) return false; unlog(sel, (x) => x.id === id && !x.t && x.at === +v); save(); },
+prnpast: (_, { id }) => { ed = { d: sel, id, t: '', add: true }; whenDlg(); return false; },
+  ate: (v, { id }) => { ed = { d: sel, id, t: '', at: +v }; whenDlg(); return false; },
+  ago: (v) => { setAt(Date.now() - v * 6e4); },
+  savewhen: () => {
+    const h = $('#wt').value, at = reT.test(h) ? atOf(ed.d, h) : 0, err = !at ? '請選時間' : at > Date.now() + 6e4 ? '這個時間還沒到，請重選' : '';
+    if (err) { $('#err').textContent = err; return false; }
+    setAt(at);
+  },
+  forgot: () => { setAt(null); },
+  unlog: () => { const e = edEntry(); if (e) unlog(ed.d, (x) => x === e); save(); $('#dlg').close(); toast('已刪除這筆'); },
   share: () => { share(summary(sel)); return false; },
   new: () => { draft = { name: '', kind: 'sup', dose: '', times: [], days: [0, 1, 2, 3, 4, 5, 6], end: '', prn: false }; form(); return false; },
   edit: (_, { id }) => { draft = structuredClone(item(id)); if (!draft.days.length) draft.days = [0, 1, 2, 3, 4, 5, 6]; form(); return false; },
@@ -477,7 +504,7 @@ document.addEventListener('click', (ev) => {
   if (roll() && b.dataset.a === 'tick') { render(); return toast('已經換日，請再點一次'); }
   if (act[b.dataset.a](b.dataset.v, b.dataset) !== false) render();
 });
-$('#dlg').addEventListener('close', () => { draft = null; $('#dlg').innerHTML = ''; render(); });
+$('#dlg').addEventListener('close', () => { draft = ed = null; $('#dlg').innerHTML = ''; render(); });
 addEventListener('storage', (e) => { if (e.key === SKEY) { sync = loadSync(); if (!other()) view = 'me'; render(); } if (e.key === KEY) { db = load(); render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); doSync(); } else if (sync?.dirty) doSync(true); });
 setInterval(() => { if (!document.hidden) { roll(); if (tab === 'today') render(); doSync(); } }, 6e4);
